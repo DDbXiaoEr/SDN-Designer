@@ -83,7 +83,7 @@ export const NODE_TYPES = {
     category: 'ovn',
     label: 'nodes.host',
     badge: 'HOST',
-    // 隧道互联 + 交换机部署 + 多台 VM(netns) 接入，target 侧留足
+    // 隧道互联 + 交换机部署 + 多台 KVM 虚拟机接入，target 侧留足
     handles: { source: 4, target: 8 },
     defaults: () => ({
       name: 'host1',
@@ -137,15 +137,71 @@ export const NODE_TYPES = {
       name: 'vm1',
       ip: '10.0.0.2',
       mac: '02:00:00:00:00:02',
+      // KVM 域规格：导出为可 virsh define 的 libvirt domain XML
+      vcpu: 2,
+      memory: 2048,
+      // 留空时导出按名称推导 /var/lib/libvirt/images/<name>.qcow2
+      diskPath: '',
+      diskFormat: 'qcow2',
+      diskBus: 'virtio',
+      machine: 'q35',
+      firmware: 'bios',
     }),
     fields: [
       { key: 'name', label: 'fields.name', type: 'text' },
       { key: 'ip', label: 'fields.ip', type: 'text' },
       { key: 'mac', label: 'fields.mac', type: 'text' },
+      { key: 'vcpu', label: 'fields.vcpu', type: 'number' },
+      { key: 'memory', label: 'fields.memory', type: 'number' },
+      {
+        key: 'diskPath',
+        label: 'fields.diskPath',
+        type: 'text',
+        placeholder: 'inspector.vmDiskPathPlaceholder',
+      },
+      {
+        key: 'diskFormat',
+        label: 'fields.diskFormat',
+        type: 'select',
+        options: [
+          { value: 'qcow2', label: 'qcow2' },
+          { value: 'raw', label: 'raw' },
+        ],
+      },
+      {
+        key: 'diskBus',
+        label: 'fields.diskBus',
+        type: 'select',
+        options: [
+          { value: 'virtio', label: 'virtio' },
+          { value: 'scsi', label: 'scsi' },
+          { value: 'sata', label: 'sata' },
+        ],
+      },
+      {
+        key: 'machine',
+        label: 'fields.machine',
+        type: 'select',
+        options: [
+          { value: 'q35', label: 'q35' },
+          { value: 'pc', label: 'pc (i440fx)' },
+        ],
+      },
+      {
+        key: 'firmware',
+        label: 'fields.firmware',
+        type: 'select',
+        options: [
+          { value: 'bios', label: 'BIOS' },
+          { value: 'uefi', label: 'UEFI' },
+        ],
+      },
     ],
     summary: (d) => [
       ['summary.ip', d.ip],
       ['summary.mac', d.mac],
+      ['summary.vcpu', `${Math.max(1, Number(d.vcpu) || 2)} vCPU`],
+      ['summary.memory', `${Math.max(1, Number(d.memory) || 2048)} MiB`],
     ],
   },
   VPC: {

@@ -368,6 +368,13 @@ function showOvn() {
       content: tg.content,
       filename: tg.filename,
     })),
+    // 每台 KVM 虚拟机一个 libvirt domain XML（virsh define 使用）
+    ...result.xmlFiles.map((f) => ({
+      id: f.id,
+      label: t('export.vmXmlTitle', { name: f.name }),
+      content: f.content,
+      filename: f.filename,
+    })),
   ]
   // 外部网络/NAT/网关高可用等检查提示
   const warnings = validateOvn(nodes.value, edges.value).map((w) => t(w.key, w.params))

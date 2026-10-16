@@ -103,7 +103,7 @@ npm run preview # 预览生产构建
 | 逻辑交换机 (LS) | 二层广播域 | `子网 CIDR`；可勾选「外部网络 (localnet)」（外部交换机需设置 `network_name` 与 `unknown`） |
 | 逻辑路由器 (LR) | 三层转发 | 可设「外部网络」，配置外部口 IP/MAC、分布式网关、网关 Chassis（HA）、NAT 规则 |
 | 宿主机 Chassis (HOST) | 物理节点 | 隧道协议（Geneve/VXLAN/STT）、多网卡（隧道封装 / 外部网络 / 管理）、是否「控制节点」 |
-| 虚拟机 (VM, netns) | 逻辑端口 + 宿主机网络命名空间 | IP、MAC |
+| 虚拟机 (VM, KVM) | 逻辑端口 + libvirt 管理的 KVM 域 | IP、MAC、vCPU、内存、磁盘（路径/格式/总线）、机器类型、固件；导出可 `virsh define` 的 domain XML |
 | 宿主机集群 (CLUSTER) | 自动分组 | 由互相隧道互联的计算宿主机自动归并，不进节点库 |
 
 **连接规则（OVN 部分）**：
@@ -111,7 +111,7 @@ npm run preview # 预览生产构建
 | 源 → 目标 | 含义 |
 | ---- | ---- |
 | VM → 逻辑交换机 | 挂载端口 |
-| VM → 宿主机 | 将该 VM（netns）部署到该宿主机 |
+| VM → 宿主机 | 将该 KVM 虚拟机部署到该宿主机 |
 | 逻辑交换机 → 逻辑路由器 | 接入路由 |
 | 逻辑路由器 → 逻辑交换机 | 接入交换 |
 | 宿主机 → 宿主机 | 隧道互联（计算节点之间会自动归并为集群） |
@@ -161,14 +161,14 @@ npm run preview # 预览生产构建
 
 ### 1. 跨物理节点的 OVN 逻辑网络
 
-目标：一个控制节点 + 若干计算节点，逻辑交换机部署到集群，VM 以 netns 部署到不同宿主机。
+目标：一个控制节点 + 若干计算节点，逻辑交换机部署到集群，KVM 虚拟机部署到不同宿主机。
 
 1. 拖入多个「宿主机 Chassis」，填写网卡（含隧道封装网卡）。
 2. 把**计算宿主机两两连线**（隧道互联），它们会自动归并为一个集群分组；将其中的一个宿主机勾选为「控制节点」。
 3. 拖拽「集群 → 控制节点」建立控制面连接（箭头指向控制节点，等效于集群内全部计算节点接入）。
 4. 拖入「逻辑交换机」，连到「集群」（部署到集群内全部节点）或直接连到某个宿主机（部署到该节点）。
-5. 拖入「虚拟机」，先连到逻辑交换机（挂载端口），再连到目标宿主机（以 netns 部署）。
-6. 点击「导出 OVN 命令」：脚本会为区域内宿主机生成隧道封装配置，为 VM 设置 `requested-chassis`，并在目标宿主机上创建 netns / veth。
+5. 拖入「虚拟机」，先连到逻辑交换机（挂载端口），再连到目标宿主机（以 KVM 域部署），并在属性中配置 vCPU、内存、磁盘与机器类型 / 固件。
+6. 点击「导出 OVN 命令」：脚本会为区域内宿主机生成隧道封装配置，为 VM 设置 `requested-chassis`；每台虚拟机另导出一个 libvirt domain XML，拷贝到目标宿主机后执行 `virsh define <name>.xml` 与 `virsh start <name>`，网卡经 OVS virtualport 自动接入 br-int 并绑定逻辑端口。
 
 参考效果见文首的 OVN 拓扑示例图。
 
@@ -233,8 +233,9 @@ npm run preview # 预览生产构建
 
 ### OVN 命令
 
-- 点击「导出 OVN 命令」，弹窗按**执行位置**分组：`全部`（合并脚本）、`OVN 控制节点`、各计算 `宿主机 <name>`、以及网关高可用的 `网关高可用 <name>`。
-- 命令覆盖：逻辑交换机/路由器创建、localnet 外部端口、交换机与路由器连接、NAT 规则、网关 Chassis、隧道封装（`ovn-remote` / `system-id` / `encap`）、外部网桥与 `ovn-bridge-mappings`、VM 的 netns/veth 等。
+- 点击「导出 OVN 命令」，弹窗按**执行位置**分组：`全部`（合并脚本）、`OVN 控制节点`、各计算 `宿主机 <name>`、网关高可用的 `网关高可用 <name>`，以及每台虚拟机的 `虚拟机 XML（<name>）`。
+- 命令覆盖：逻辑交换机/路由器创建、localnet 外部端口、交换机与路由器连接、NAT 规则、网关 Chassis、隧道封装（`ovn-remote` / `system-id` / `encap`）、外部网桥与 `ovn-bridge-mappings` 等。
+- 虚拟机：每台 VM 生成一个 libvirt domain XML（`virsh define` 使用），网卡为 `<interface type='bridge'>` + OVS `<virtualport>`，`interfaceid` 与逻辑端口名（`iface-id`）一致，由 libvirt 自动把端口接入 `br-int`；宿主机脚本中输出 `virsh define/start` 提示。
 - 支持复制、下载单文件、以及「打包下载 (ZIP)」导出全部文件。
 - 弹窗顶部「检查提示」列出潜在问题（如外部口未配网关 chassis、仅 1 个网关 chassis、外部 `network_name` 无对应网卡、NAT 外部 IP 不在外部子网等）。
 

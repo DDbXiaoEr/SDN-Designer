@@ -24,7 +24,7 @@ Built-in demo (cloud resources: VPC + subnet + ECS + security group + EIP + key 
 - 🔗 Link existing instances: pick a region in the toolbar, fetch live instances and related VPC/subnet/security group/EIP resources, and draw them on the canvas; existing resources export as Terraform data sources.
 - 🧭 Built-in demo: the example topology (VPC + subnet + ECS + security group + EIP + key pair) loads automatically on first visit; reload it anytime via "Load demo" in the toolbar.
 - 🔀 Connection validation: only legal network relationships are allowed (e.g. VM attached to a logical switch and deployed to a host, VPC containing a subnet).
-- 🖥️ OVN logical network: logical switch / logical router / VM (netns) / host (Chassis, with configurable NICs and tunnel encapsulation).
+- 🖥️ OVN logical network: logical switch / logical router / VM (KVM/libvirt) / host (Chassis, with configurable NICs and tunnel encapsulation).
 - ☁️ Multi-cloud resources: switch between Alibaba Cloud / Tencent Cloud / AWS / Huawei Cloud, covering VPC / subnet / gateway / EIP / security group / instance / route table / key pair.
 - 🔗 Multi-VPC interconnect: drag a "VPC Peering" node and connect multiple VPCs; on export it generates pairwise peerings and auto-fills routes in each VPC's route table.
 - 🧩 Instance config: image and instance type as "dropdown + free input" controls (local built-in list merged with online lists, custom values allowed), plus billing method, system / data disks (type, size) and login auth; checking "Deploy GPU instance" switches to GPU types/images and driver install.
@@ -33,7 +33,7 @@ Built-in demo (cloud resources: VPC + subnet + ECS + security group + EIP + key 
 - 🏷️ Provider version: set the current vendor's provider version constraint in the toolbar, either by picking a published version from the dropdown (generates `~> major.minor`) or by typing it manually.
 - 🕸️ Tunnel network: hosts interconnect via tunnels to form a "zone"; a logical switch can be deployed to all nodes in a zone.
 - 📤 Dual-format export:
-  - **OVN**: generates `ovn-nbctl` / `ovs-vsctl` / `ovn-sbctl` command scripts.
+  - **OVN**: generates `ovn-nbctl` / `ovs-vsctl` / `ovn-sbctl` command scripts, plus a KVM domain XML (ready for `virsh define`) for each VM.
   - **Terraform**: generates resource definitions for the selected vendor (resource references, auto-resolved next hops, system / data disks, key pairs created or associated; checked attributes are emitted as an extra `output.tf`) and validates availability zone against region on export.
   - Multiple files can be downloaded as a single ZIP archive; the Terraform export dialog lets you optionally fill in cloud credentials (written to the `variables.tf` defaults; leave blank to use environment variables — generated files contain secrets, do not commit them).
 - 🌐 Internationalization: bilingual (Chinese / English), one-click switch in the top-right corner, preference stored locally.
@@ -63,10 +63,10 @@ npm run preview # preview production build
 
 1. Drag in multiple "Host" nodes; interconnect the compute hosts (tunnel) to form a cluster, mark one as the control node, then connect the cluster to the control node (join the control plane).
 2. Drag in a "Logical Switch" and connect it to any host in the zone (deploy to node).
-3. Drag in "VM" nodes, connect them to the logical switch (attach port), then to a host (deploy as a netns on that node).
-4. Export the OVN commands; the script generates tunnel encapsulation config, sets `requested-chassis` for each VM, and creates the netns / veth on the target host.
+3. Drag in "VM" nodes, connect them to the logical switch (attach port), then to a host (deploy as a KVM domain on that node), and configure vCPU / memory / disk and machine type in the properties.
+4. Export the OVN commands; the script generates tunnel encapsulation config and sets `requested-chassis` for each VM; every VM also exports a libvirt domain XML. Copy it to the target host and run `virsh define`; the NIC attaches to br-int automatically via OVS virtualport.
 
-The screenshot below shows a cross-physical-node OVN topology: `node1` is the control node while `node2/3/4` are compute nodes (tunnel-interconnected and auto-merged into a cluster); each node has two NICs, `ens33` (tunnel network) and `ens34` (external network); two VMs are deployed as netns on `node2` and `node4` respectively and attached to the logical switch `sw0`; the logical router `lr0` reaches `172.16.130.0/24` through the external switch `ext0`, with gateway-chassis HA (`node2` primary / `node4` standby) and NAT, providing bidirectional access to `172.16.130.133`.
+The screenshot below shows a cross-physical-node OVN topology: `node1` is the control node while `node2/3/4` are compute nodes (tunnel-interconnected and auto-merged into a cluster); each node has two NICs, `ens33` (tunnel network) and `ens34` (external network); two KVM VMs are deployed on `node2` and `node4` respectively and attached to the logical switch `sw0`; the logical router `lr0` reaches `172.16.130.0/24` through the external switch `ext0`, with gateway-chassis HA (`node2` primary / `node4` standby) and NAT, providing bidirectional access to `172.16.130.133`.
 
 ![Cross-physical-node OVN topology demo](./doc/ovn-topology.en.png)
 
@@ -77,7 +77,7 @@ The screenshot below shows a cross-physical-node OVN topology: `node1` is the co
 | OVN | Logical Switch | Layer-2 broadcast domain with a subnet CIDR |
 | OVN | Logical Router | Layer-3 forwarding, can be marked external |
 | OVN | Host Chassis | Physical node with multiple NICs + tunnel encapsulation |
-| OVN | VM (netns) | Logical port plus a network namespace on the host, with IP / MAC |
+| OVN | VM (KVM) | Logical port plus a libvirt-managed KVM domain, with IP / MAC / vCPU / memory / disk; exports a domain XML |
 | Cloud | VPC | VPC CIDR block |
 | Cloud | VSwitch | Subnet within a VPC + availability zone |
 | Cloud | Gateway | NAT gateway |

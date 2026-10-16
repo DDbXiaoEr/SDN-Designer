@@ -74,7 +74,8 @@ OVN-Designer/
     │   └── CanvasScrollbars.vue # Canvas scrollbars (horizontal/vertical sliders linked to the Vue Flow viewport)
     ├── export/
     │   ├── utils.js           # Common utilities: CIDR/MAC/graph relationships/computeZones/download/createZip
-    │   ├── ovn.js             # exportOvn(nodes, edges) -> {targets, all} (split by execution node)
+    │   ├── ovn.js             # exportOvn(nodes, edges) -> {targets, xmlFiles, all} (split by execution node + KVM domain XML)
+    │   ├── kvm.js             # buildKvmDomainXml(vm, info): libvirt domain XML ready for virsh define
     │   └── terraform/
     │       ├── common.js      # Shared export context and utilities (naming/references/existing-resource data source and adopt import/VPC resolution/next hop/key pair/disks/tls)
     │       ├── outputs.js     # buildOutputs: generates output.tf (attributes available after creation)
@@ -104,7 +105,7 @@ Node object: `{ id, type, position: {x,y}, data: {...} }`
 | LogicalRouter   | ovn      | `name`, `externalNetwork`, `externalNetworkName`, `externalIp`/`externalMac`(external port; leave blank to use the external subnet gateway and auto-assign a MAC), `distributed`(distributed gateway), `gatewayChassis[{hostId,priority}]`(external port gateway HA), `nats[{type:snat\|dnat_and_snat, externalIp, logicalIp, logicalPort, externalMac, enabled}]` |
 | Host            | ovn      | `name`, `encapType`, `nics[{name,ip,role: tunnel\|external\|mgmt,networkName,bridge}]` (compatible with legacy `tunnel` boolean; external NIC `networkName` defaults to `external`, `bridge` defaults to `br-ex`) |
 | Cluster         | ovn      | `name`, `hostCount` (auto-generated; not in the palette) |
-| VM              | ovn      | `name`, `ip`, `mac` (a VM on the canvas is a netns on a host) |
+| VM              | ovn      | `name`, `ip`, `mac`, `vcpu`, `memory` (MiB), `diskPath` (blank derives `/var/lib/libvirt/images/<name>.qcow2`), `diskFormat` (qcow2/raw), `diskBus` (virtio/scsi/sata), `machine` (q35/pc), `firmware` (bios/uefi) (a VM on the canvas is a KVM/libvirt domain that exports a domain XML) |
 | VPC             | cloud    | `name`, `cidr`, `region`                           |
 | Subnet          | cloud    | `name`, `cidr`, `zone`                             |
 | Gateway         | cloud    | `name` (NAT gateway)                               |
@@ -124,10 +125,11 @@ Node object: `{ id, type, position: {x,y}, data: {...} }`
 - A "zone" = a connected component formed by compute Hosts connected via Host↔Host tunnels (Hosts marked "control node" are excluded),
   computed by `computeZones(nodes, edges)`; a `LogicalSwitch → Host` connection means the switch is deployed to that zone,
   and `LogicalSwitch → Cluster` means deployed to all nodes in that cluster (zone); external switches (`isExternal`) additionally generate a localnet port.
-- `VM → LogicalSwitch` means attaching a logical port; `VM → Host` means deploying that VM (netns) to that host.
-  On export, the control node sets `requested-chassis=<hostname>` for the port and generates
-  `ip netns` + veth + `ovs-vsctl add-port br-int` (with `external_ids:iface-id` matching the logical port) in the target host's script.
-  If a VM is deployed on the control node, the netns commands are written into the central script with a comment that the chassis is not registered.
+- `VM → LogicalSwitch` means attaching a logical port; `VM → Host` means deploying that KVM VM to that host.
+  On export, the control node sets `requested-chassis=<hostname>` for the port; each VM also generates a libvirt domain XML
+  (`virsh define`) whose NIC matches the logical port name via the OVS `virtualport` `interfaceid` (= `external_ids:iface-id`),
+  so libvirt attaches the port to `br-int` automatically with no veth/netns. Host scripts instead print `virsh define/start` hints.
+  If a VM is deployed on the control node, the commands are written into the central script with a comment that the chassis is not registered.
 - When multiple compute Hosts are tunnel-interconnected, `recomputeClusters()` in `designer.js` auto-merges them into
   a `Cluster` group node (Vue Flow parent/child); a `VPC → Cluster` connection means the VPC is deployed to that cluster.
   Deleting the Cluster node dissolves the grouping (removes the internal tunnel connections and restores hosts' absolute positions).
@@ -283,11 +285,12 @@ Node object: `{ id, type, position: {x,y}, data: {...} }`
 
 ### OVN Export (split by execution node)
 
-- `exportOvn(nodes, edges)` returns `{ targets, all }`:
-  - `targets` = commands split by execution location: `central` (control node, ovn-nbctl/ovn-sbctl, plus netns deployed on the control node) +
-    each compute `Host` (ovs-vsctl encapsulation commands + netns/veth deployed on that node), each with its own `content` and `filename`;
+- `exportOvn(nodes, edges)` returns `{ targets, xmlFiles, all }`:
+  - `targets` = commands split by execution location: `central` (control node, ovn-nbctl/ovn-sbctl, plus virsh hints for VMs deployed on the control node) +
+    each compute `Host` (ovs-vsctl encapsulation commands + `virsh define/start` hints for VMs deployed on that node), each with its own `content` and `filename`;
     additionally a `gateway-ha` script (physical link health probing, see below) for each "gateway chassis host".
-  - `all` = the complete merged script `{ content, filename }` (excluding the `gateway-ha` daemon script).
+  - `xmlFiles` = one libvirt domain XML per VM (`kvm.js` `buildKvmDomainXml`, ready for `virsh define`); `showOvn` in `App.vue` appends them as export dialog groups.
+  - `all` = the complete merged script `{ content, filename }` (excluding the `gateway-ha` daemon script and the VM XML).
 - The control node section covers: `ls-add`; for external switches it additionally generates `lsp-add <ls> <ls>-localnet` + `lsp-set-type localnet`
   + `lsp-set-options network_name=<name>` + `lsp-set-addresses unknown`; `lr-add`; `lrp-add`/`lsp-add`
   (external port uses `externalIp/externalMac`, internal port uses the subnet gateway; port MACs are globally unique, planned centrally by `routerPortPlan()`);
@@ -295,7 +298,9 @@ Node object: `{ id, type, position: {x,y}, data: {...} }`
   / `ovn-sbctl set-connection ptcp:6642`. It no longer outputs `ovn-sbctl chassis-add` (ovn-controller registers automatically).
 - The compute node section covers: ovn-remote/system-id/encap config; for external NICs it creates the external bridge (`add-br` / attach the physical NIC to the bridge / migrate IP / `link set up`)
   and `external_ids:ovn-bridge-mappings`. The mapping is generated from **each external NIC's own `networkName`** (`<nic.networkName>:<nic.bridge>`, multiple joined by commas),
-  bound to an external switch's `networkName` by name equality; br-int, Geneve and netns/veth keep the original behavior. Multiple external networks are supported (different NICs fill different `networkName`s).
+  bound to an external switch's `networkName` by name equality; br-int and Geneve keep the original behavior. Multiple external networks are supported (different NICs fill different `networkName`s).
+- Virtual machines (KVM): no more veth/netns; `kvm.js` generates a domain XML from the VM spec (`vcpu`/`memory`/disk/`machine`/`firmware`),
+  with the NIC as `<interface type='bridge'>` + OVS `<virtualport>` (`interfaceid` = logical port name, matching `iface-id`), so libvirt attaches it to `br-int` automatically.
 - External export HA (FR-6): each gateway chassis host additionally generates `ovn-gateway-ha-<host>.sh`,
   polling the external NIC link state, running `lrp-del-gateway-chassis` on down and `lrp-set-gateway-chassis` to restore on up
   (chassis process loss is switched automatically by OVN; a physical link down needs this script, because OVN does not perceive it).

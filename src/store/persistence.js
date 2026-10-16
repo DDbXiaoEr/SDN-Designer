@@ -23,6 +23,22 @@ function normalizeNode(n) {
   if (n.type === 'Host') {
     return { ...n, data: { ...d, nics: (d.nics || []).map(normalizeNic) } }
   }
+  if (n.type === 'VM') {
+    // 旧设计只有 name/ip/mac：补齐 KVM 域规格默认值，不覆盖已有值
+    return {
+      ...n,
+      data: {
+        vcpu: 2,
+        memory: 2048,
+        diskPath: '',
+        diskFormat: 'qcow2',
+        diskBus: 'virtio',
+        machine: 'q35',
+        firmware: 'bios',
+        ...d,
+      },
+    }
+  }
   if (n.type === 'LogicalSwitch') {
     return {
       ...n,

@@ -103,7 +103,7 @@ After opening the page:
 | Logical Switch (LS) | Layer-2 broadcast domain | `Subnet CIDR`; can be marked "External network (localnet)" (external switches need `network_name` and `unknown`) |
 | Logical Router (LR) | Layer-3 forwarding | Can be marked "External network" with external port IP/MAC, distributed gateway, gateway chassis (HA), NAT rules |
 | Host Chassis (HOST) | Physical node | Tunnel protocol (Geneve/VXLAN/STT), multiple NICs (tunnel / external / management), "Control node" flag |
-| VM (netns) | Logical port + host network namespace | IP, MAC |
+| VM (KVM) | Logical port + libvirt-managed KVM domain | IP, MAC, vCPU, memory, disk (path/format/bus), machine type, firmware; exports a domain XML ready for `virsh define` |
 | Host cluster (CLUSTER) | Auto grouping | Compute hosts tunnel-interconnected with each other are auto-merged; not shown in the palette |
 
 **Connection rules (OVN)**:
@@ -111,7 +111,7 @@ After opening the page:
 | Source → Target | Meaning |
 | ---- | ---- |
 | VM → Logical Switch | Attach port |
-| VM → Host | Deploy this VM (netns) to the host |
+| VM → Host | Deploy this KVM VM to the host |
 | Logical Switch → Logical Router | Connect to router |
 | Logical Router → Logical Switch | Connect to switch |
 | Host → Host | Tunnel interconnect (compute nodes auto-merge into a cluster) |
@@ -161,14 +161,14 @@ After opening the page:
 
 ### 1. A cross-physical-node OVN logical network
 
-Goal: one control node plus several compute nodes, a logical switch deployed to the cluster, and VMs deployed as netns on different hosts.
+Goal: one control node plus several compute nodes, a logical switch deployed to the cluster, and KVM VMs deployed on different hosts.
 
 1. Drag in multiple "Host Chassis" and fill in NICs (including a tunnel NIC).
 2. Connect the **compute hosts pairwise** (tunnel interconnect); they auto-merge into a cluster group. Mark one host as "Control node".
 3. Connect "Cluster → Control node" to join the control plane (the arrow points to the control node; equivalent to all compute nodes in the cluster joining).
 4. Drag in a "Logical Switch" and connect it to the "Cluster" (deploy to all nodes in the cluster) or directly to a host (deploy to that node).
-5. Drag in "VM" nodes, connect them to the logical switch (attach port), then to the target host (deploy as netns).
-6. Click "Export OVN commands": the script generates tunnel encapsulation config for hosts in the zone, sets `requested-chassis` for each VM, and creates the netns / veth on the target host.
+5. Drag in "VM" nodes, connect them to the logical switch (attach port), then to the target host (deploy as a KVM domain), and configure vCPU, memory, disk and machine type / firmware in the properties.
+6. Click "Export OVN commands": the script generates tunnel encapsulation config for hosts in the zone and sets `requested-chassis` for each VM; every VM also exports a libvirt domain XML. Copy it to the target host and run `virsh define <name>.xml` and `virsh start <name>`; the NIC attaches to br-int via OVS virtualport and binds to the logical port.
 
 See the OVN topology demo image at the top of this guide.
 
@@ -233,8 +233,9 @@ In the instance editor, check "Deploy GPU instance": the image and instance type
 
 ### OVN commands
 
-- Click "Export OVN commands"; the dialog groups output by **execution location**: `All` (merged script), `OVN control node`, each compute `Host <name>`, and the gateway HA `Gateway HA <name>`.
-- The commands cover: creating logical switches/routers, localnet external ports, switch-router connections, NAT rules, gateway chassis, tunnel encapsulation (`ovn-remote` / `system-id` / `encap`), external bridges and `ovn-bridge-mappings`, VM netns/veth, etc.
+- Click "Export OVN commands"; the dialog groups output by **execution location**: `All` (merged script), `OVN control node`, each compute `Host <name>`, the gateway HA `Gateway HA <name>`, and each VM's `VM XML (<name>)`.
+- The commands cover: creating logical switches/routers, localnet external ports, switch-router connections, NAT rules, gateway chassis, tunnel encapsulation (`ovn-remote` / `system-id` / `encap`), external bridges and `ovn-bridge-mappings`, etc.
+- Virtual machines: each VM generates a libvirt domain XML (for `virsh define`); the NIC is `<interface type='bridge'>` + OVS `<virtualport>`, with `interfaceid` matching the logical port name (`iface-id`) so libvirt attaches the port to `br-int` automatically; host scripts print `virsh define/start` hints.
 - You can copy, download a single file, or "Download all (ZIP)" to export every file.
 - The "Validation hints" at the top of the dialog list potential issues (e.g. external port without a gateway chassis, only one gateway chassis, external `network_name` without a matching NIC, NAT external IP outside the external subnet, ...).
 

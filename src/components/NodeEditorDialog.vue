@@ -606,7 +606,12 @@ function toggleOutput(key, checked) {
             :value="linkedKeyPair.data.name"
             disabled
           />
-          <input v-else :value="node.data[f.key]" @input="patch(f.key, $event.target.value)" />
+          <input
+            v-else
+            :value="node.data[f.key]"
+            :placeholder="f.placeholder ? t(f.placeholder) : undefined"
+            @input="patch(f.key, $event.target.value)"
+          />
         </div>
 
         <p v-if="node.type === 'Instance' && hasKeyPairNode" class="section-hint">
@@ -1042,6 +1047,11 @@ function toggleOutput(key, checked) {
             <button class="mini danger" @click="removeNic(i)">{{ t('common.delete') }}</button>
           </div>
           <button class="add" @click="addNic">{{ t('inspector.addNic') }}</button>
+        </div>
+
+        <div v-if="node.type === 'VM'" class="section">
+          <div class="section-title">{{ t('inspector.vmTitle') }}</div>
+          <p class="section-hint">{{ t('inspector.vmHint') }}</p>
         </div>
 
         <div v-if="node.type === 'LogicalSwitch' && node.data.isExternal" class="section">

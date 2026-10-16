@@ -74,7 +74,8 @@ OVN-Designer/
 │   └── CanvasScrollbars.vue # 画布滚动条（与 Vue Flow 视口联动的横/纵向滑块）
     ├── export/
     │   ├── utils.js           # 通用工具：CIDR/MAC/图关系/computeZones/download/createZip
-    │   ├── ovn.js             # exportOvn(nodes, edges) -> {targets, all}（按执行节点拆分）
+    │   ├── ovn.js             # exportOvn(nodes, edges) -> {targets, xmlFiles, all}（按执行节点拆分 + KVM 域 XML）
+    │   ├── kvm.js             # buildKvmDomainXml(vm, info)：生成可 virsh define 的 libvirt domain XML
     │   └── terraform/
     │       ├── common.js      # 导出共享上下文与工具（命名/引用/已有资源 data source 与接管 import/VPC解析/下一跳/密钥对/磁盘/tls）
     │       ├── outputs.js     # buildOutputs：生成 output.tf（创建后可获取属性）
@@ -104,7 +105,7 @@ OVN-Designer/
 | LogicalRouter   | ovn     | `name`, `externalNetwork`, `externalNetworkName`, `externalIp`/`externalMac`(外部口，留空导出时取外部子网网关并自动分配 MAC), `distributed`(分布式网关), `gatewayChassis[{hostId,priority}]`(外部口网关 HA), `nats[{type:snat\|dnat_and_snat, externalIp, logicalIp, logicalPort, externalMac, enabled}]` |
 | Host            | ovn     | `name`, `encapType`, `nics[{name,ip,role: tunnel\|external\|mgmt,networkName,bridge}]`（兼容旧 `tunnel` 布尔；外部网卡 `networkName` 默认 `external`、`bridge` 默认 `br-ex`） |
 | Cluster         | ovn     | `name`, `hostCount`（自动生成，不进节点库）        |
-| VM              | ovn     | `name`, `ip`, `mac`（画布上的 VM 即宿主机上的 netns） |
+| VM              | ovn     | `name`, `ip`, `mac`, `vcpu`, `memory`(MiB), `diskPath`(留空按名称推导 `/var/lib/libvirt/images/<name>.qcow2`), `diskFormat`(qcow2/raw), `diskBus`(virtio/scsi/sata), `machine`(q35/pc), `firmware`(bios/uefi)（画布上的 VM 为 KVM/libvirt 域，导出 domain XML） |
 | VPC             | cloud   | `name`, `cidr`, `region`                           |
 | Subnet          | cloud   | `name`, `cidr`, `zone`                             |
 | Gateway         | cloud   | `name`（NAT 网关）                                 |
@@ -124,10 +125,11 @@ OVN-Designer/
 - 「区域（zone）」= 计算 Host 通过 Host↔Host 隧道连线形成的连通分量（勾选「控制节点」的 Host 不参与），
   由 `computeZones(nodes, edges)` 计算；`LogicalSwitch → Host` 连线表示交换机部署到该区域，
 `LogicalSwitch → Cluster` 表示部署到该集群（zone）内全部节点；外部交换机（`isExternal`）另生成 localnet 端口。
-- `VM → LogicalSwitch` 表示挂载逻辑端口；`VM → Host` 表示该 VM（netns）部署到该宿主机。
-  导出时控制节点对端口设置 `requested-chassis=<hostname>`，并在对应宿主机脚本中生成
-  `ip netns` + veth + `ovs-vsctl add-port br-int`（`external_ids:iface-id` 对齐逻辑端口）。
-  若 VM 部署在控制节点上，netns 命令写入 central 脚本并给出 chassis 未注册的注释。
+- `VM → LogicalSwitch` 表示挂载逻辑端口；`VM → Host` 表示该 KVM 虚拟机部署到该宿主机。
+  导出时控制节点对端口设置 `requested-chassis=<hostname>`；每台 VM 另生成一个 libvirt domain XML
+  （`virsh define`），其网卡经 OVS `virtualport` 的 `interfaceid` 对齐逻辑端口名（`external_ids:iface-id`），
+  由 libvirt 自动把端口接入 `br-int`，无需 veth/netns。宿主机脚本改为输出 `virsh define/start` 提示。
+  若 VM 部署在控制节点上，命令写入 central 脚本并给出 chassis 未注册的注释。
 - 当多个计算 Host 通过隧道互联时，`designer.js` 的 `recomputeClusters()` 会自动把它们归并为
   一个 `Cluster` 分组节点（Vue Flow parent/child），`VPC → Cluster` 连线表示 VPC 部署到该集群。
   删除 Cluster 节点会解散分组（移除内部隧道连线并还原 Host 绝对位置）。
@@ -283,11 +285,13 @@ OVN-Designer/
 
 ### OVN 导出（按执行节点拆分）
 
-- `exportOvn(nodes, edges)` 返回 `{ targets, all }`：
-  - `targets` = 按执行位置拆分的命令：`central`（控制节点，ovn-nbctl/ovn-sbctl，以及部署在控制节点上的 netns）+
-    每个计算 `Host`（ovs-vsctl 封装命令 + 部署在该节点上的 netns/veth），各带独立 `content` 与 `filename`；
+- `exportOvn(nodes, edges)` 返回 `{ targets, xmlFiles, all }`：
+  - `targets` = 按执行位置拆分的命令：`central`（控制节点，ovn-nbctl/ovn-sbctl，以及部署在控制节点上的 VM 的 virsh 提示）+
+    每个计算 `Host`（ovs-vsctl 封装命令 + 部署在该节点上的 VM 的 `virsh define/start` 提示），各带独立 `content` 与 `filename`；
     另对每个「网关 chassis 宿主机」生成 `gateway-ha` 脚本（物理链路健康探测，见下）。
-  - `all` = 完整合并脚本 `{ content, filename }`（不含 `gateway-ha` 常驻脚本）。
+  - `xmlFiles` = 每台 VM 一个 libvirt domain XML（`kvm.js` 的 `buildKvmDomainXml`，可 `virsh define`），`App.vue` 的 `showOvn`
+    追加为导出弹窗分组。
+  - `all` = 完整合并脚本 `{ content, filename }`（不含 `gateway-ha` 常驻脚本与 VM XML）。
 - 控制节点段覆盖：`ls-add`；外部交换机额外生成 `lsp-add <ls> <ls>-localnet` + `lsp-set-type localnet`
   + `lsp-set-options network_name=<name>` + `lsp-set-addresses unknown`；`lr-add`；`lrp-add`/`lsp-add`
   （外部口用 `externalIp/externalMac`，内部口用子网网关；端口 MAC 全局唯一，`routerPortPlan()` 统一规划）；
@@ -295,7 +299,9 @@ OVN-Designer/
   / `ovn-sbctl set-connection ptcp:6642`。不再输出 `ovn-sbctl chassis-add`（ovn-controller 自动注册）。
 - 计算节点段覆盖：ovn-remote/system-id/encap 配置；外部网卡时创建外部网桥（`add-br` / 物理网卡入桥 / 迁移 IP / `link set up`）
   与 `external_ids:ovn-bridge-mappings`。映射按**每块外部网卡自己的 `networkName`** 生成（`<nic.networkName>:<nic.bridge>`，多块以逗号拼接），
-  与外部交换机的 `networkName` 按名字相等绑定；br-int、Geneve、netns/veth 保持原行为。支持多个外部网络（不同网卡填不同 `networkName`）。
+  与外部交换机的 `networkName` 按名字相等绑定；br-int、Geneve 保持原行为。支持多个外部网络（不同网卡填不同 `networkName`）。
+- 虚拟机（KVM）：不再生成 veth/netns；`kvm.js` 按 VM 规格生成 domain XML（`vcpu`/`memory`/磁盘/`machine`/`firmware`），
+  网卡为 `<interface type='bridge'>` + OVS `<virtualport>`（`interfaceid` = 逻辑端口名，对齐 `iface-id`），libvirt 自动接入 `br-int`。
 - 外部导出高可用（FR-6）：每个网关 chassis 宿主机额外生成 `ovn-gateway-ha-<host>.sh`，
   轮询外部网卡 link 状态，down 时 `lrp-del-gateway-chassis`、up 时 `lrp-set-gateway-chassis` 恢复
   （chassis 进程失联由 OVN 自动切换；物理链路 down 需此脚本，因 OVN 不感知）。

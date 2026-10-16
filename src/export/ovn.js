@@ -1,4 +1,5 @@
 import { buildGraph, parseCidr, generateMac, slug, computeZones } from './utils.js'
+import { buildKvmDomainXml } from './kvm.js'
 import { translate } from '../i18n/index.js'
 
 const tt = (key, params) => translate(`export.${key}`, params)
@@ -55,12 +56,6 @@ function deployedHostsOf(ls, nodes, sourceNodes, targetNodes) {
   return [...ids]
 }
 
-// veth 名最长 15 字节：宿主机侧 vh-、临时对端 vn-（移入 netns 后改名为 eth0）
-function vethPair(ns) {
-  const base = ns.length <= 12 ? ns : ns.slice(0, 12)
-  return { host: `vh-${base}`, peer: `vn-${base}` }
-}
-
 // 外部网桥 IP：nic.ip 已带前缀则原样使用，否则补上网段前缀
 function nicCidr(nic, prefix) {
   const ip = String(nic.ip || '').trim()
@@ -68,24 +63,16 @@ function nicCidr(nic, prefix) {
   return ip.includes('/') ? ip : `${ip}/${prefix || 24}`
 }
 
-function emitNetns(h, vm, info) {
-  const ns = info.ns
-  const { host: vethHost, peer: vethPeer } = vethPair(ns)
-  const cidrInfo = info.ls ? parseCidr(info.ls.data.subnet) : null
-  const prefix = cidrInfo ? cidrInfo.prefix : 24
-  const gateway = cidrInfo ? cidrInfo.gateway : null
-  h(`# ${tt('vmDeployedTo', { name: vm.data.name, host: info.host.data.name })}`)
-  h(`ip netns add ${ns}`)
-  h(`ip link add ${vethHost} type veth peer name ${vethPeer}`)
-  h(`ip link set ${vethPeer} netns ${ns}`)
-  h(`ip link set ${vethHost} up`)
-  h(`ip netns exec ${ns} ip link set ${vethPeer} name eth0`)
-  h(`ip netns exec ${ns} ip link set eth0 address ${info.mac}`)
-  h(`ip netns exec ${ns} ip addr add ${info.ip}/${prefix} dev eth0`)
-  h(`ip netns exec ${ns} ip link set eth0 up`)
-  h(`ip netns exec ${ns} ip link set lo up`)
-  if (gateway) h(`ip netns exec ${ns} ip route add default via ${gateway}`)
-  h(`ovs-vsctl --may-exist add-port br-int ${vethHost} -- set Interface ${vethHost} external_ids:iface-id="${info.port}"`)
+// 在宿主机脚本中输出某台 KVM 虚拟机的定义/启动命令（XML 由导出单独提供）
+function emitKvmDomain(h, info, hostName) {
+  const file = `${slug(info.vm.data.name)}.xml`
+  h(`# ${tt('vmDeployedTo', { name: info.vm.data.name, host: hostName })}`)
+  if (!info.port) {
+    h(`# ${tt('vmNotAttached', { name: info.vm.data.name })}`)
+  }
+  h(`# ${tt('vmCopyHint', { file })}`)
+  h(`virsh define "${file}"`)
+  h(`virsh start "${info.vm.data.name}"`)
   h()
 }
 
@@ -164,7 +151,7 @@ function gatewayHaScript(host, enic, entries, centralIp) {
 // 返回 { targets, all }：
 //   targets - 按执行节点拆分的命令（central 控制节点 + 每个计算宿主机）
 //   all     - 完整脚本 { content, filename }
-// 控制节点运行 ovn-nbctl / ovn-sbctl（以及部署在其上的 netns）；不注册为 chassis，不参与隧道
+// 控制节点运行 ovn-nbctl / ovn-sbctl（以及部署在其上的 KVM 虚拟机 virsh 提示）；不注册为 chassis，不参与隧道
 export function exportOvn(nodes, edges) {
   const { byId, sourceNodes, targetNodes } = buildGraph(nodes, edges)
   const switches = nodes.filter((n) => n.type === 'LogicalSwitch')
@@ -292,19 +279,19 @@ export function exportOvn(nodes, edges) {
     c()
   }
 
-  // 每个 VM(netns) 的端口信息：挂交换机 + 部署宿主机
+  // 每个 KVM 虚拟机的端口信息：挂交换机 + 部署宿主机
   const vmInfos = vms.map((vm, i) => {
     const ls = targetNodes(vm.id).find((n) => n.type === 'LogicalSwitch') || null
     const host = targetNodes(vm.id).find((n) => n.type === 'Host') || null
-    const ns = slug(vm.data.name)
+    const vmSlug = slug(vm.data.name)
     return {
       vm,
       ls,
       host,
-      ns,
       mac: vm.data.mac || generateMac(0xbb00 + i),
       ip: vm.data.ip || '10.0.0.2',
-      port: ls ? `${slug(ls.data.name)}_${ns}_port` : null,
+      // 逻辑端口名同时作为 OVS iface-id，与 KVM 网卡 virtualport interfaceid 对齐
+      port: ls ? `${slug(ls.data.name)}_${vmSlug}_port` : null,
     }
   })
 
@@ -329,14 +316,14 @@ export function exportOvn(nodes, edges) {
     c()
   }
 
-  // 控制节点本机也跑命令：部署在控制节点上的 netns 写进 central 脚本
+  // 部署在控制节点上的虚拟机：在 central 脚本中给出 virsh 定义提示
   const onController = controllerHost
     ? vmInfos.filter((info) => info.host && info.host.id === controllerHost.id && info.ls)
     : []
   if (onController.length) {
-    c(`# ---- ${tt('vmNetns')} ----`)
+    c(`# ---- ${tt('vmKvm')} ----`)
     c('ovs-vsctl --may-exist add-br br-int')
-    for (const info of onController) emitNetns(c, info.vm, info)
+    for (const info of onController) emitKvmDomain(c, info, controllerHost.data.name)
   }
 
   // 控制面监听：NB/SB 数据库开启 TCP 端口（6641/6642），供计算节点 ovn-controller 连接
@@ -403,15 +390,10 @@ export function exportOvn(nodes, edges) {
     const hosted = vmInfos.filter((info) => info.host && info.host.id === host.id)
     if (hosted.length) {
       h()
-      h(`# ---- ${tt('vmNetns')} ----`)
+      h(`# ---- ${tt('vmKvm')} ----`)
+      h(`# ${tt('vmKvmHostNote', { host: host.data.name })}`)
       h('ovs-vsctl --may-exist add-br br-int')
-      for (const info of hosted) {
-        if (!info.ls) {
-          h(`# ${tt('vmNotAttached', { name: info.vm.data.name })}`)
-          continue
-        }
-        emitNetns(h, info.vm, info)
-      }
+      for (const info of hosted) emitKvmDomain(h, info, host.data.name)
     }
     hostBodies.set(host.id, lines.join('\n'))
   }
@@ -491,7 +473,19 @@ export function exportOvn(nodes, edges) {
     }),
   ]
 
-  return { targets, all: { content: all.join('\n'), filename: 'ovn-setup.sh' } }
+  // 每台虚拟机导出一个 libvirt domain XML（virsh define 使用）
+  const xmlFiles = vmInfos.map((info) => ({
+    id: `vm:${info.vm.id}`,
+    name: info.vm.data.name,
+    filename: `${slug(info.vm.data.name)}.xml`,
+    content: buildKvmDomainXml(info.vm, { port: info.port }),
+  }))
+
+  return {
+    targets,
+    xmlFiles,
+    all: { content: all.join('\n'), filename: 'ovn-setup.sh' },
+  }
 }
 
 // 导出前校验：返回 { key, params } 列表，由调用方用 t() 翻译后在导出弹窗展示
