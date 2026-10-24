@@ -31,6 +31,7 @@ OVN-Designer/
 │   ├── internal/provider/     # Tencent/Alibaba/AWS/Huawei implementations + mock + registry (incl. stock fetching)
 │   ├── internal/tfversion/    # Terraform provider published versions (Registry fetch + cache + mock)
 │   ├── config.example.yaml    # Example service config (copy to config.yaml)
+│   ├── config-generator.html  # config.yaml generator page (single file, generated/downloaded locally in browser)
 │   └── README.md / README.en.md # API and run instructions (zh / en)
 └── src/
     ├── main.js                # App entry: createApp(App).use(i18n).mount('#app')
@@ -246,8 +247,8 @@ Node object: `{ id, type, position: {x,y}, data: {...} }`
   `DescribeImages` / `DescribeInstanceTypes` (Tencent Cloud also returns per-zone stock `zones`; Alibaba Cloud/AWS/Huawei Cloud drop types that are out of stock in the current region);
   `kind` can also be `gpuImages` / `gpuInstanceTypes`, filtering GPU types and related images from the full catalog
   (entries carry `gpu` / `gpuSpec` / `gpuCount` / `gpuMemoryGiB`); vendors without configured keys return 501;
-  config such as keys lives in `server/config.yaml` (YAML, overridable by env vars), with `server/config.example.yaml` as an example,
-  and `mock: true` for credential-free integration testing.
+  config such as keys lives in `server/config.yaml` (YAML, overridable by env vars), with `server/config.example.yaml` as an example
+  and `server/config-generator.html` to generate/download it in a browser; `mock: true` enables credential-free integration testing.
 - A type entry may carry `zones` (the full list of zone IDs where the type is in stock; absent means no restriction); `catalog.js` keeps it during normalization
   and exports `instanceTypeZones(vendor, type, region)`; `instanceTypeCatalog(vendor, gpu, region)` removes
   types unavailable/out of stock in the current VPC region (they do not enter the editor dropdown). When the URL contains `{region}` it fetches and caches by the canvas VPC region.

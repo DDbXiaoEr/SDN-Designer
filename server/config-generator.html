@@ -1,0 +1,1347 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>config.yaml 生成器 · OVN-Designer 清单服务</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2312211b'/%3E%3Cpath d='M17 19h30v8H17zm0 18h19v8H17z' fill='%239adbb7'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #e8ece6;
+    --surface: #f8f9f5;
+    --surface-2: #eef1eb;
+    --ink: #12211b;
+    --ink-soft: #3f5049;
+    --muted: #6b7a73;
+    --line: #c6cfc7;
+    --line-strong: #9daa9f;
+    --accent: #0d5c4a;
+    --accent-soft: #dbe9e3;
+    --warn: #8f5500;
+    --warn-soft: #f3e6cf;
+    --danger: #a33a2b;
+    --code-bg: #101a16;
+    --code-bg-2: #15221d;
+    --code-line: #26352f;
+    --code-ink: #d8e2dc;
+    --code-key: #9adbb7;
+    --code-str: #e7c97c;
+    --code-num: #ef9f9f;
+    --code-comment: #74877e;
+    --code-dash: #93a89e;
+    --code-punct: #8ca096;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", "STSong", Georgia, serif;
+    --sans: "Avenir Next", Avenir, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --mono: "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", "PingFang SC", monospace;
+    --code-leading: 21px;
+    --radius: 3px;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.55;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(rgba(18, 33, 27, .045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(18, 33, 27, .045) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  ::selection { background: var(--accent); color: #fff; }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .page {
+    width: min(1320px, calc(100% - 48px));
+    margin: 0 auto;
+    padding: 26px 0 56px;
+  }
+
+  .masthead {
+    padding-bottom: 26px;
+    border-bottom: 1px solid var(--line-strong);
+  }
+
+  .topline {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 30px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: .06em;
+    color: var(--muted);
+  }
+
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--ink);
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    color: var(--ink);
+  }
+  .brand-name { color: var(--ink-soft); }
+
+  .privacy { display: flex; align-items: center; gap: 8px; text-align: right; }
+  .privacy-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 32px;
+    align-items: end;
+  }
+
+  .kicker {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .08em;
+    color: var(--accent);
+  }
+  .kicker::before {
+    content: "";
+    width: 18px;
+    height: 1px;
+    background: var(--accent);
+  }
+
+  h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(2.9rem, 5.4vw, 4.6rem);
+    font-weight: 600;
+    line-height: .94;
+    letter-spacing: -.045em;
+  }
+
+  .lede {
+    max-width: 58ch;
+    margin: 18px 0 0;
+    color: var(--ink-soft);
+    font-size: 14.5px;
+  }
+
+  .hero-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 16px;
+  }
+
+  .stamp {
+    display: inline-block;
+    padding: 5px 9px 4px;
+    border: 1.5px solid var(--accent);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .18em;
+    transform: rotate(-2.5deg);
+    opacity: .82;
+  }
+
+  .spec-plate {
+    display: flex;
+    margin: 0;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+  }
+  .spec-plate > div {
+    min-width: 102px;
+    padding: 9px 14px 10px;
+    border-left: 1px solid var(--line);
+  }
+  .spec-plate > div:first-child { border-left: 0; }
+  .spec-plate dt {
+    margin: 0 0 1px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: .05em;
+    color: var(--muted);
+  }
+  .spec-plate dd {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+  .spec-plate dd span {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 400;
+  }
+  .spec-plate dd.is-error { color: var(--danger); font-size: 14px; }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(420px, .86fr);
+    gap: 28px;
+    align-items: start;
+    margin-top: 28px;
+  }
+
+  .sheet {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .sheet-section { padding: 26px 28px 30px; border-top: 1px solid var(--line); }
+  .sheet-section:first-child { border-top: 0; }
+
+  .section-head {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 14px;
+    row-gap: 2px;
+    margin-bottom: 22px;
+  }
+  .section-index {
+    grid-row: span 2;
+    align-self: start;
+    padding: 2px 6px;
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+  }
+  .section-head h2 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -.02em;
+  }
+  .section-head p {
+    grid-column: 2;
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    max-width: 66ch;
+  }
+
+  .field {
+    display: grid;
+    grid-template-columns: 158px minmax(0, 1fr);
+    gap: 20px;
+    padding: 14px 0;
+    border-top: 1px dashed var(--line);
+  }
+  .field:first-child { padding-top: 0; border-top: 0; }
+  .field:last-child { padding-bottom: 0; }
+
+  .field-label {
+    padding-top: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .field-label em {
+    display: block;
+    margin-top: 2px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 400;
+    font-style: normal;
+    letter-spacing: .02em;
+    color: var(--muted);
+  }
+  .field-control { min-width: 0; }
+
+  input[type="text"],
+  input[type="url"],
+  input[type="password"],
+  textarea {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    background: #fff;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  input:hover, textarea:hover { border-color: #7d8c83; }
+  input:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  input[aria-invalid="true"], textarea[aria-invalid="true"] {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(163, 58, 43, .1);
+  }
+  textarea { resize: vertical; min-height: 62px; line-height: 1.65; }
+  ::placeholder { color: #a3aea7; opacity: 1; }
+
+  .hint { margin: 5px 0 0; font-size: 11.5px; color: var(--muted); }
+  .error { margin: 5px 0 0; font-size: 11.5px; color: var(--danger); }
+  .error:empty { display: none; }
+
+  .switch-wrap { display: flex; align-items: center; gap: 11px; padding-top: 4px; }
+
+  .switch {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: #dfe5df;
+    transition: background-color .18s ease, border-color .18s ease;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border: 1px solid #b5c0b7;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .18s ease, border-color .18s ease;
+  }
+  .switch[aria-checked="true"] { border-color: var(--accent); background: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); border-color: var(--accent); }
+  .switch:focus-visible { outline-offset: 3px; }
+  .switch-text { font-family: var(--mono); font-size: 11.5px; color: var(--ink-soft); }
+
+  .vendor-list { border-top: 1px solid var(--line); }
+  .vendor { padding: 18px 0 20px; border-bottom: 1px solid var(--line); }
+  .vendor:last-child { padding-bottom: 0; border-bottom: 0; }
+
+  .vendor-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: start;
+    margin-bottom: 13px;
+  }
+  .vendor-name {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .vendor-name h3 { margin: 0; font-size: 15.5px; font-weight: 600; }
+  .vendor-service { font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
+  .vendor-meta { margin: 3px 0 0; font-size: 11.5px; color: var(--muted); }
+  .vendor-meta code { font-family: var(--mono); font-size: 10.5px; color: var(--ink-soft); }
+
+  .vendor-side { display: flex; align-items: center; gap: 12px; }
+  .vendor-status {
+    padding: 3px 7px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    line-height: 1.4;
+    white-space: nowrap;
+    color: var(--muted);
+    background: var(--surface-2);
+  }
+  .vendor-status[data-state="ready"] { color: var(--accent); border-color: #9bc4b4; background: var(--accent-soft); }
+  .vendor-status[data-state="warn"] { color: var(--warn); border-color: #d8b884; background: var(--warn-soft); }
+
+  .vendor-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px 14px;
+    padding-left: 26px;
+    transition: opacity .18s ease;
+  }
+  .vendor[data-enabled="false"] .vendor-fields { opacity: .55; }
+
+  .mini-field { min-width: 0; }
+  .mini-field.field-full { grid-column: 1 / -1; }
+  .mini-field > label {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: .02em;
+    color: var(--muted);
+  }
+  .mini-field > label em { font-style: normal; color: #8b988f; }
+  .mini-field input { padding: 7px 9px; font-size: 12px; }
+
+  .stacked { display: flex; }
+  .stacked input { border-radius: 2px 0 0 2px; }
+  .reveal {
+    flex: 0 0 auto;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-left: 0;
+    border-radius: 0 2px 2px 0;
+    background: var(--surface-2);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--muted);
+  }
+  .reveal:hover { background: #e4e9e3; color: var(--ink); }
+
+  .readonly-note {
+    display: flex;
+    gap: 13px;
+    align-items: flex-start;
+    margin-top: 20px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  .readonly-note svg { flex: 0 0 auto; margin-top: 1px; color: var(--accent); }
+  .readonly-note strong { color: var(--ink); font-weight: 600; }
+  .readonly-note p { margin: 0; }
+  .readonly-note p + p { margin-top: 4px; color: var(--muted); font-size: 11.5px; }
+
+  .sheet-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 28px;
+    border-top: 1px solid var(--line);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .link-button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 11.5px;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .link-button:hover { color: var(--ink); }
+
+  .preview {
+    position: sticky;
+    top: 24px;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 48px);
+    overflow: hidden;
+    border: 1px solid #2a3a33;
+    border-radius: 4px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    box-shadow: 0 28px 70px -46px rgba(9, 22, 16, .85);
+  }
+  .preview :focus-visible { outline-color: var(--code-key); }
+
+  .preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--code-line);
+    background: var(--code-bg-2);
+  }
+  .file-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  .file-name svg { flex: 0 0 auto; opacity: .7; }
+  .line-count {
+    padding-left: 10px;
+    border-left: 1px solid var(--code-line);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--code-comment);
+    white-space: nowrap;
+  }
+
+  .actions { display: flex; gap: 6px; }
+  .btn {
+    padding: 6px 11px;
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    line-height: 1.5;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+  }
+  .btn-ghost { border: 1px solid #34473f; background: transparent; color: var(--code-ink); }
+  .btn-ghost:hover { border-color: #4b6359; background: #1c2a24; }
+  .btn-primary { border: 1px solid var(--code-key); background: var(--code-key); color: #0b1712; font-weight: 600; }
+  .btn-primary:hover { border-color: #b6e9cd; background: #b6e9cd; }
+
+  .code-scroll {
+    display: flex;
+    align-items: flex-start;
+    flex: 1;
+    min-height: 0;
+    padding: 14px 0 18px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .gutter {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    flex: 0 0 auto;
+    padding: 0 10px 0 14px;
+    border-right: 1px solid var(--code-line);
+    background: var(--code-bg);
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #4f6359;
+    text-align: right;
+    user-select: none;
+  }
+  .gutter div { height: var(--code-leading); line-height: var(--code-leading); }
+  .code {
+    flex: 1;
+    margin: 0;
+    padding: 0 20px 0 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: var(--code-leading);
+    white-space: pre;
+    tab-size: 2;
+  }
+  .code-line { display: block; height: var(--code-leading); }
+  .y-key { color: var(--code-key); }
+  .y-str { color: var(--code-str); }
+  .y-num { color: var(--code-num); }
+  .y-comment { color: var(--code-comment); font-style: italic; }
+  .y-dash { color: var(--code-dash); }
+  .y-punct { color: var(--code-punct); }
+  .y-plain { color: var(--code-ink); }
+
+  .preview-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 9px 14px;
+    border-top: 1px solid var(--code-line);
+    background: var(--code-bg-2);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--code-comment);
+  }
+  .preview-foot strong { color: var(--code-key); font-weight: 400; }
+
+  .colophon {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    margin-top: 34px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .colophon code { font-family: var(--mono); }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 50;
+    padding: 10px 16px;
+    border-radius: 3px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 12.5px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 10px);
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 1080px) {
+    .workspace { grid-template-columns: 1fr; }
+    .preview { position: static; max-height: none; }
+    .code-scroll { max-height: 62vh; }
+    .hero { grid-template-columns: 1fr; }
+    .hero-side { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+  }
+
+  @media (max-width: 680px) {
+    .page { width: min(100% - 28px, 1320px); padding-top: 16px; }
+    h1 { font-size: clamp(1.75rem, 9vw, 2.7rem); line-height: 1; }
+    .topline { align-items: flex-start; }
+    .privacy { max-width: 180px; }
+    .field { grid-template-columns: 1fr; gap: 6px; }
+    .field-label { padding-top: 0; }
+    .vendor-fields { grid-template-columns: 1fr; padding-left: 0; }
+    .sheet-section { padding: 20px 18px 24px; }
+    .sheet-foot { padding: 13px 18px; }
+    .spec-plate { width: 100%; }
+    .spec-plate > div { flex: 1; min-width: 0; padding: 8px 10px; }
+    .preview-head { flex-wrap: wrap; }
+    .actions { margin-left: auto; }
+    .hero-side { flex-direction: column; align-items: flex-start; gap: 14px; }
+  }
+
+  @media (max-width: 520px) {
+    .vendor-head { grid-template-columns: 1fr; gap: 8px; }
+    .vendor-side { justify-content: space-between; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: .01ms !important;
+      animation-duration: .01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <div class="topline">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">OVN</span>
+        <span class="brand-name">Designer / 在线清单服务</span>
+      </div>
+      <div class="privacy">
+        <span class="privacy-dot" aria-hidden="true"></span>
+        <span>浏览器本地生成 · 密钥不会上传</span>
+      </div>
+    </div>
+
+    <div class="hero">
+      <div>
+        <p class="kicker">server / config.yaml</p>
+        <h1>config.yaml 生成器</h1>
+        <p class="lede">填写服务参数与只读云凭证，实时生成可直接保存的配置文件。未配置凭证的厂商不会注册，前端会自动回退到本地清单。</p>
+      </div>
+      <div class="hero-side">
+        <span class="stamp" aria-hidden="true">只读凭证</span>
+        <dl class="spec-plate" aria-label="当前配置摘要">
+          <div>
+            <dt>监听端口</dt>
+            <dd id="spec-port">8080</dd>
+          </div>
+          <div>
+            <dt>已启用厂商</dt>
+            <dd id="spec-enabled">4<span>/4</span></dd>
+          </div>
+          <div>
+            <dt>凭证就绪</dt>
+            <dd id="spec-ready">0<span>/4</span></dd>
+          </div>
+          <div>
+            <dt>格式检查</dt>
+            <dd id="spec-valid">通过</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="sheet" id="config-form">
+      <section class="sheet-section" aria-labelledby="server-heading">
+        <div class="section-head">
+          <span class="section-index" aria-hidden="true">01</span>
+          <h2 id="server-heading">服务参数</h2>
+          <p>监听端口、缓存与跨域。留空的项按服务端默认值生成。</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="port">监听端口 <em>port</em></label>
+          <div class="field-control">
+            <input id="port" type="text" inputmode="numeric" value="8080" spellcheck="false">
+            <p class="hint">默认 8080，也可用环境变量 <code>PORT</code> 覆盖。</p>
+            <p class="error" data-error-for="port" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="cache-ttl">结果缓存 <em>cache_ttl</em></label>
+          <div class="field-control">
+            <input id="cache-ttl" type="text" value="10m" list="duration-presets" spellcheck="false">
+            <p class="hint">Go duration，如 <code>30s</code>、<code>10m</code>、<code>1h</code>；<code>0</code> 表示不缓存。</p>
+            <p class="error" data-error-for="cacheTtl" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="request-timeout">请求超时 <em>request_timeout</em></label>
+          <div class="field-control">
+            <input id="request-timeout" type="text" value="20s" list="duration-presets" spellcheck="false">
+            <p class="hint">调用云厂商 API 的超时时间，使用 Go duration 格式。</p>
+            <p class="error" data-error-for="requestTimeout" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="cors">跨域来源 <em>cors_allowed_origins</em></label>
+          <div class="field-control">
+            <textarea id="cors" rows="2" spellcheck="false">*</textarea>
+            <p class="hint">多个来源用逗号或换行分隔；<code>*</code> 表示全部，留空等同 <code>*</code>。</p>
+            <p class="error" data-error-for="cors" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="registry-url">Registry 地址 <em>registry_url</em></label>
+          <div class="field-control">
+            <input id="registry-url" type="url" value="https://registry.terraform.io" spellcheck="false">
+            <p class="hint">用于获取各厂商 provider 已发布版本，可指向私有镜像。</p>
+            <p class="error" data-error-for="registryUrl" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="mock-label">无凭证联调 <em>mock</em></span>
+          <div class="field-control">
+            <div class="switch-wrap">
+              <button type="button" class="switch" id="mock" role="switch" aria-checked="false" aria-labelledby="mock-label"></button>
+              <span class="switch-text" id="mock-state">关闭</span>
+            </div>
+            <p class="hint">开启后所有厂商返回示例数据，不需要填写任何 AK/SK。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="sheet-section" aria-labelledby="vendor-heading">
+        <div class="section-head">
+          <span class="section-index" aria-hidden="true">02</span>
+          <h2 id="vendor-heading">厂商凭证</h2>
+          <p>仅需只读权限。未配置的厂商返回 501，前端自动回退本地清单。</p>
+        </div>
+
+        <div class="vendor-list" id="vendor-list"></div>
+
+        <div class="readonly-note">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <rect x="4" y="10" width="16" height="10" rx="1.5"></rect>
+            <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+          </svg>
+          <div>
+            <p><strong>请使用只读子账号。</strong>所有厂商只需查询权限，切勿授予写权限。</p>
+            <p>生成的 YAML 支持用环境变量覆盖任意项，便于容器或 CI 注入密钥；详见 <a href="README.md">服务说明</a>。</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="sheet-foot">
+        <span>更改会即时反映在右侧预览中。</span>
+        <button type="button" class="link-button" id="reset">恢复默认值</button>
+      </div>
+    </div>
+
+    <aside class="preview" aria-label="生成的 config.yaml 预览">
+      <div class="preview-head">
+        <div class="file-name">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M6 3h8l4 4v14H6z"></path>
+            <path d="M14 3v4h4"></path>
+          </svg>
+          <span>config.yaml</span>
+          <span class="line-count" id="line-count">0 行</span>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" id="copy">复制</button>
+          <button type="button" class="btn btn-primary" id="download">下载</button>
+        </div>
+      </div>
+      <div class="code-scroll">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <pre class="code"><code id="yaml"></code></pre>
+      </div>
+      <div class="preview-foot">
+        <span>保存至 <strong>server/config.yaml</strong></span>
+        <span>UTF-8</span>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="colophon">
+    <span>OVN-Designer · 在线清单服务</span>
+    <span>默认读取 <code>config.yaml</code>，可用 <code>-config</code> 或 <code>CONFIG_FILE</code> 指定路径</span>
+    <a href="README.md">查看接口与运行说明</a>
+  </footer>
+</div>
+
+<datalist id="duration-presets">
+  <option value="0"></option>
+  <option value="30s"></option>
+  <option value="1m"></option>
+  <option value="5m"></option>
+  <option value="10m"></option>
+  <option value="30m"></option>
+  <option value="1h"></option>
+</datalist>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const DEFAULTS = {
+    port: '8080',
+    cacheTtl: '10m',
+    requestTimeout: '20s',
+    cors: '*',
+    registryUrl: 'https://registry.terraform.io',
+  };
+
+  const VENDORS = [
+    {
+      id: 'tencent',
+      name: '腾讯云',
+      service: 'CVM',
+      akLabel: 'SecretId',
+      skLabel: 'SecretKey',
+      policy: 'QcloudCVMReadOnlyAccess',
+      notes: [
+        '  # 腾讯云（CVM）',
+        '  # 所需只读 Action：cvm:DescribeImages、cvm:DescribeZoneInstanceConfigInfos',
+        '  # 建议直接授予预设策略：QcloudCVMReadOnlyAccess',
+      ],
+    },
+    {
+      id: 'aliyun',
+      name: '阿里云',
+      service: 'ECS',
+      akLabel: 'AccessKeyId',
+      skLabel: 'AccessKeySecret',
+      policy: 'AliyunECSReadOnlyAccess',
+      notes: [
+        '  # 阿里云（ECS）',
+        '  # 所需只读 Action：ecs:DescribeImages、ecs:DescribeInstanceTypes、ecs:DescribeAvailableResource',
+        '  # 建议直接授予系统策略：AliyunECSReadOnlyAccess',
+      ],
+    },
+    {
+      id: 'aws',
+      name: 'AWS',
+      service: 'EC2',
+      akLabel: 'AccessKeyId',
+      skLabel: 'SecretAccessKey',
+      policy: 'AmazonEC2ReadOnlyAccess',
+      notes: [
+        '  # AWS（EC2）',
+        '  # 所需只读 Action（Resource 均为 *）：ec2:DescribeImages、ec2:DescribeInstanceTypes、',
+        '  #   ec2:DescribeInstanceTypeOfferings',
+        '  # 建议直接授予托管策略：AmazonEC2ReadOnlyAccess',
+      ],
+    },
+    {
+      id: 'huawei',
+      name: '华为云',
+      service: 'IMS / ECS',
+      akLabel: 'AK',
+      skLabel: 'SK',
+      policy: 'IMS ReadOnlyAccess + ECS ReadOnlyAccess',
+      projectLabel: 'Project ID',
+      notes: [
+        '  # 华为云（镜像来自 IMS、规格来自 ECS）',
+        '  # 所需只读 Action：ims:images:list（镜像）、ecs:flavors:list（规格）',
+        '  # 建议授予系统策略：IMS ReadOnlyAccess + ECS ReadOnlyAccess',
+        '  # 另需 Project ID：控制台「我的凭证 → API 凭证 → 项目 ID」，或 AK/SK 所属区域的项目 ID',
+      ],
+    },
+  ];
+
+  const el = {
+    port: document.getElementById('port'),
+    cacheTtl: document.getElementById('cache-ttl'),
+    requestTimeout: document.getElementById('request-timeout'),
+    cors: document.getElementById('cors'),
+    registryUrl: document.getElementById('registry-url'),
+    mock: document.getElementById('mock'),
+    mockState: document.getElementById('mock-state'),
+    vendorList: document.getElementById('vendor-list'),
+    code: document.getElementById('yaml'),
+    gutter: document.getElementById('gutter'),
+    lineCount: document.getElementById('line-count'),
+    specPort: document.getElementById('spec-port'),
+    specEnabled: document.getElementById('spec-enabled'),
+    specReady: document.getElementById('spec-ready'),
+    specValid: document.getElementById('spec-valid'),
+    copy: document.getElementById('copy'),
+    download: document.getElementById('download'),
+    reset: document.getElementById('reset'),
+    toast: document.getElementById('toast'),
+  };
+
+  let currentYaml = '';
+  let toastTimer = 0;
+  let copyTimer = 0;
+
+  function renderVendors() {
+    el.vendorList.innerHTML = VENDORS.map((v) => {
+      const accessId = `vendor-${v.id}-access`;
+      const secretId = `vendor-${v.id}-secret`;
+      const projectId = `vendor-${v.id}-project`;
+
+      return `
+        <article class="vendor" data-vendor="${v.id}" data-enabled="true">
+          <div class="vendor-head">
+            <div>
+              <div class="vendor-name">
+                <h3>${v.name}</h3>
+                <span class="vendor-service">${v.service}</span>
+              </div>
+              <p class="vendor-meta">建议策略 <code>${v.policy}</code></p>
+            </div>
+            <div class="vendor-side">
+              <span class="vendor-status" data-state="warn" data-status>待补凭证</span>
+              <button type="button" class="switch" role="switch" aria-checked="true" aria-label="${v.name}配置启用状态" data-toggle="vendor"></button>
+            </div>
+          </div>
+          <div class="vendor-fields">
+            <div class="mini-field">
+              <label for="${accessId}">Access Key <em>${v.akLabel}</em></label>
+              <input id="${accessId}" type="text" spellcheck="false" autocomplete="off" data-field="accessKey" placeholder="填写 ${v.akLabel}">
+            </div>
+            <div class="mini-field">
+              <label for="${secretId}">Secret Key <em>${v.skLabel}</em></label>
+              <div class="stacked">
+                <input id="${secretId}" type="password" spellcheck="false" autocomplete="off" data-field="secretKey" placeholder="填写 ${v.skLabel}">
+                <button type="button" class="reveal" data-reveal aria-pressed="false">显示</button>
+              </div>
+            </div>
+            ${v.projectLabel ? `
+            <div class="mini-field field-full">
+              <label for="${projectId}">${v.projectLabel} <em>项目 ID</em></label>
+              <input id="${projectId}" type="text" spellcheck="false" autocomplete="off" data-field="projectId" placeholder="填写项目 ID">
+            </div>` : ''}
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  function isOn(button) {
+    return button.getAttribute('aria-checked') === 'true';
+  }
+
+  function setSwitch(button, on) {
+    button.setAttribute('aria-checked', String(on));
+  }
+
+  function readState() {
+    const vendors = VENDORS.map((v) => {
+      const row = document.querySelector(`.vendor[data-vendor="${v.id}"]`);
+      const value = (field) => {
+        const input = row.querySelector(`[data-field="${field}"]`);
+        return input ? input.value.trim() : '';
+      };
+      return {
+        ...v,
+        enabled: isOn(row.querySelector('[data-toggle="vendor"]')),
+        accessKey: value('accessKey'),
+        secretKey: value('secretKey'),
+        projectId: value('projectId'),
+      };
+    });
+
+    return {
+      server: {
+        port: el.port.value.trim(),
+        cacheTtl: el.cacheTtl.value.trim(),
+        requestTimeout: el.requestTimeout.value.trim(),
+        cors: el.cors.value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean),
+        registryUrl: el.registryUrl.value.trim(),
+        mock: isOn(el.mock),
+      },
+      vendors,
+    };
+  }
+
+  function isHttpUrl(value) {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'http:' || url.protocol === 'https:';
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function vendorReady(vendor) {
+    return Boolean(
+      vendor.accessKey &&
+      vendor.secretKey &&
+      (!vendor.projectLabel || vendor.projectId)
+    );
+  }
+
+  function validate(state) {
+    const errors = {};
+    const durationPattern = /^(?:\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h))+$/;
+
+    if (state.server.port) {
+      const port = Number(state.server.port);
+      if (!/^\d+$/.test(state.server.port) || port < 1 || port > 65535) {
+        errors.port = '端口需为 1–65535 的整数。';
+      }
+    }
+    if (state.server.cacheTtl && !durationPattern.test(state.server.cacheTtl)) {
+      errors.cacheTtl = 'Go duration 格式，如 30s、10m、1h30m。';
+    }
+    if (state.server.requestTimeout && !durationPattern.test(state.server.requestTimeout)) {
+      errors.requestTimeout = 'Go duration 格式，如 30s、10m、1h30m。';
+    }
+    if (state.server.registryUrl && !isHttpUrl(state.server.registryUrl)) {
+      errors.registryUrl = '需为 http(s) 地址。';
+    }
+    if (state.server.cors.length) {
+      const invalid = state.server.cors.find((origin) => origin !== '*' && !isHttpUrl(origin));
+      if (invalid) errors.cors = `来源需为 * 或完整 URL（含协议）：${invalid}`;
+    }
+
+    return errors;
+  }
+
+  // JSON 字符串本身就是合法的 YAML 双引号标量，同时能安全转义用户输入。
+  function yamlString(value) {
+    return JSON.stringify(String(value));
+  }
+
+  function yamlDuration(value, fallback) {
+    const raw = value || fallback;
+    return /^(?:\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h))+$/.test(raw) ? raw : yamlString(raw);
+  }
+
+  function buildYaml(state) {
+    const lines = [];
+    const push = (line = '') => lines.push(line);
+    const server = state.server;
+
+    push('# OVN-Designer 清单服务配置');
+    push('# 使用：复制为 config.yaml 并填写密钥（config.yaml 已在 .gitignore 中忽略）。');
+    push('# 也可用 -config=/path/to/xxx.yaml 或 CONFIG_FILE 指定其它路径；');
+    push('# 环境变量可覆盖以下任意项（便于容器/CI 注入密钥，见 README）。');
+    push('#');
+    push('# 所有厂商都只需「只读」权限，请使用只读子账号，切勿授予写权限。');
+    push();
+
+    push('server:');
+    push(`  port: ${yamlString(server.port || DEFAULTS.port)}`);
+    push('  # 结果缓存时长（Go duration，如 30s、10m、1h；0 表示不缓存）');
+    push(`  cache_ttl: ${yamlDuration(server.cacheTtl, DEFAULTS.cacheTtl)}`);
+    push('  # 调用云厂商 API 的超时（Go duration）');
+    push(`  request_timeout: ${yamlDuration(server.requestTimeout, DEFAULTS.requestTimeout)}`);
+    push('  # 允许的跨域来源；* 表示全部');
+    const cors = server.cors.length ? server.cors : ['*'];
+    if (cors.length === 1 && cors[0] === '*') {
+      push(`  cors_allowed_origins: [${yamlString('*')}]`);
+    } else {
+      push('  cors_allowed_origins:');
+      cors.forEach((origin) => push(`    - ${yamlString(origin)}`));
+    }
+    push('  # Terraform Registry 地址，用于获取各厂商 provider 已发布版本；可指向私有镜像');
+    push(`  registry_url: ${yamlString(server.registryUrl || DEFAULTS.registryUrl)}`);
+    push('  # 无凭证联调：true 时所有厂商返回示例数据（provider 版本返回内置示例）');
+    push(`  mock: ${server.mock}`);
+    push();
+
+    push('vendors:');
+    state.vendors.forEach((vendor, index) => {
+      vendor.notes.forEach(push);
+      push(`  ${vendor.id}:`);
+      push(`    enabled: ${vendor.enabled}`);
+      push(`    access_key: ${yamlString(vendor.accessKey)} # ${vendor.akLabel}`);
+      push(`    secret_key: ${yamlString(vendor.secretKey)} # ${vendor.skLabel}`);
+      if (vendor.projectLabel) {
+        push(`    project_id: ${yamlString(vendor.projectId)}`);
+      }
+      if (index < state.vendors.length - 1) push();
+    });
+
+    return `${lines.join('\n')}\n`;
+  }
+
+  function escapeHtml(value) {
+    return value.replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }[character]));
+  }
+
+  // 在引号外寻找行尾注释，避免密钥里出现的 “ # ” 被误判。
+  function splitInlineComment(value) {
+    let inQuote = false;
+    let escaped = false;
+    for (let index = 0; index < value.length; index += 1) {
+      const character = value[index];
+      if (escaped) { escaped = false; continue; }
+      if (inQuote && character === '\\') { escaped = true; continue; }
+      if (character === '"') { inQuote = !inQuote; continue; }
+      if (!inQuote && character === '#' && index > 0 && value[index - 1] === ' ') {
+        return [value.slice(0, index - 1), value.slice(index - 1)];
+      }
+    }
+    return [value, ''];
+  }
+
+  function highlightValue(value) {
+    const [main, comment] = splitInlineComment(value);
+    const trimmed = main.trim();
+    let className = 'y-plain';
+
+    if (trimmed.startsWith('"')) className = 'y-str';
+    else if (/^(?:true|false)$/.test(trimmed)) className = 'y-num';
+    else if (trimmed === '[]') className = 'y-punct';
+    else if (/^-?\d/.test(trimmed)) className = 'y-num';
+
+    let html = trimmed ? `<span class="${className}">${main}</span>` : main;
+    if (comment) html += `<span class="y-comment">${comment}</span>`;
+    return html;
+  }
+
+  function highlightLine(line) {
+    const escaped = escapeHtml(line);
+    if (!escaped.trim()) return '';
+
+    const indent = escaped.match(/^\s*/)[0];
+    const rest = escaped.slice(indent.length);
+
+    if (rest.startsWith('#')) {
+      return `<span class="y-comment">${escaped}</span>`;
+    }
+
+    const listItem = rest.match(/^-(\s+)(.*)$/);
+    if (listItem) {
+      return `${indent}<span class="y-dash">-</span>${listItem[1]}${highlightValue(listItem[2])}`;
+    }
+
+    const keyValue = rest.match(/^([A-Za-z0-9_]+):(\s*)(.*)$/);
+    if (keyValue) {
+      return `${indent}<span class="y-key">${keyValue[1]}</span><span class="y-punct">:</span>${keyValue[2]}${highlightValue(keyValue[3])}`;
+    }
+
+    return escaped;
+  }
+
+  function paintYaml(yaml) {
+    const lines = yaml.split('\n');
+    if (lines[lines.length - 1] === '') lines.pop();
+
+    currentYaml = `${lines.join('\n')}\n`;
+    el.code.innerHTML = lines
+      .map((line) => `<span class="code-line">${highlightLine(line)}</span>`)
+      .join('');
+    el.gutter.innerHTML = lines.map((_, index) => `<div>${index + 1}</div>`).join('');
+    el.lineCount.textContent = `${lines.length} 行`;
+  }
+
+  function applyErrors(errors) {
+    const fields = {
+      port: el.port,
+      cacheTtl: el.cacheTtl,
+      requestTimeout: el.requestTimeout,
+      cors: el.cors,
+      registryUrl: el.registryUrl,
+    };
+
+    Object.entries(fields).forEach(([key, input]) => {
+      const message = errors[key] || '';
+      if (message) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+
+      const slot = document.querySelector(`[data-error-for="${key}"]`);
+      if (slot) slot.textContent = message;
+    });
+  }
+
+  function updateStatus(state, errors) {
+    const enabled = state.vendors.filter((vendor) => vendor.enabled);
+    const ready = enabled.filter(vendorReady);
+
+    el.specPort.textContent = state.server.port || DEFAULTS.port;
+    el.specEnabled.innerHTML = `${enabled.length}<span>/${state.vendors.length}</span>`;
+    el.specReady.innerHTML = state.server.mock
+      ? 'Mock'
+      : `${ready.length}<span>/${enabled.length}</span>`;
+
+    const errorCount = Object.keys(errors).length;
+    el.specValid.textContent = errorCount ? `${errorCount} 处待修` : '通过';
+    el.specValid.classList.toggle('is-error', errorCount > 0);
+
+    state.vendors.forEach((vendor) => {
+      const row = document.querySelector(`.vendor[data-vendor="${vendor.id}"]`);
+      row.dataset.enabled = String(vendor.enabled);
+
+      const status = row.querySelector('[data-status]');
+      let statusState = 'off';
+      let statusText = '已停用';
+
+      if (vendor.enabled) {
+        if (state.server.mock) {
+          statusState = 'ready';
+          statusText = 'Mock';
+        } else if (vendorReady(vendor)) {
+          statusState = 'ready';
+          statusText = '就绪';
+        } else {
+          statusState = 'warn';
+          statusText = '待补凭证';
+        }
+      }
+
+      status.dataset.state = statusState;
+      status.textContent = statusText;
+    });
+
+    el.mockState.textContent = state.server.mock ? '已开启' : '关闭';
+  }
+
+  function render() {
+    const state = readState();
+    const errors = validate(state);
+    paintYaml(buildYaml(state));
+    updateStatus(state, errors);
+    applyErrors(errors);
+  }
+
+  function showToast(message) {
+    window.clearTimeout(toastTimer);
+    el.toast.textContent = message;
+    el.toast.classList.add('show');
+    toastTimer = window.setTimeout(() => el.toast.classList.remove('show'), 1800);
+  }
+
+  function fallbackCopy(text) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    if (!copied) throw new Error('copy failed');
+  }
+
+  async function copyYaml() {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(currentYaml);
+      } else {
+        fallbackCopy(currentYaml);
+      }
+      showToast('已复制 config.yaml');
+      window.clearTimeout(copyTimer);
+      el.copy.textContent = '已复制';
+      copyTimer = window.setTimeout(() => { el.copy.textContent = '复制'; }, 1500);
+    } catch (error) {
+      showToast('复制失败，请手动选择右侧内容');
+    }
+  }
+
+  function downloadYaml() {
+    const blob = new Blob([currentYaml], { type: 'application/yaml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'config.yaml';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('已下载 config.yaml');
+  }
+
+  function resetForm() {
+    el.port.value = DEFAULTS.port;
+    el.cacheTtl.value = DEFAULTS.cacheTtl;
+    el.requestTimeout.value = DEFAULTS.requestTimeout;
+    el.cors.value = DEFAULTS.cors;
+    el.registryUrl.value = DEFAULTS.registryUrl;
+    setSwitch(el.mock, false);
+
+    document.querySelectorAll('.vendor').forEach((row) => {
+      row.querySelectorAll('input').forEach((input) => { input.value = ''; });
+      setSwitch(row.querySelector('[data-toggle="vendor"]'), true);
+      row.querySelectorAll('[data-reveal]').forEach((button) => {
+        const input = button.parentElement.querySelector('input');
+        input.type = 'password';
+        button.textContent = '显示';
+        button.setAttribute('aria-pressed', 'false');
+      });
+    });
+  }
+
+  document.addEventListener('input', (event) => {
+    if (event.target.matches('input, textarea')) render();
+  });
+
+  document.addEventListener('click', (event) => {
+    const toggle = event.target.closest('[data-toggle="vendor"]');
+    if (toggle) {
+      setSwitch(toggle, !isOn(toggle));
+      render();
+      return;
+    }
+
+    if (event.target.closest('#mock')) {
+      setSwitch(el.mock, !isOn(el.mock));
+      render();
+      return;
+    }
+
+    const reveal = event.target.closest('[data-reveal]');
+    if (reveal) {
+      const input = reveal.parentElement.querySelector('input');
+      const showing = reveal.getAttribute('aria-pressed') === 'true';
+      input.type = showing ? 'password' : 'text';
+      reveal.setAttribute('aria-pressed', String(!showing));
+      reveal.textContent = showing ? '显示' : '隐藏';
+    }
+  });
+
+  el.copy.addEventListener('click', copyYaml);
+  el.download.addEventListener('click', downloadYaml);
+  el.reset.addEventListener('click', () => {
+    const state = readState();
+    const hasCredentials = state.vendors.some((vendor) => vendor.accessKey || vendor.secretKey || vendor.projectId);
+    if (hasCredentials && !window.confirm('重置会清空已填写的凭证，确定继续？')) return;
+    resetForm();
+    render();
+    showToast('已恢复默认配置');
+  });
+
+  renderVendors();
+  render();
+</script>
+</body>
+</html>

@@ -92,6 +92,9 @@ provider 版本响应（`source` 为 `registry` 或 `mock`，`versions` 按版�
 默认读取当前目录的 `config.yaml`，可用 `-config=/path/to/xxx.yaml` 或 `CONFIG_FILE` 指定其它路径；
 文件不存在时使用内置默认值。
 
+也可以直接在浏览器打开 [`config-generator.html`](./config-generator.html)，填写参数与凭证后实时生成并下载 `config.yaml`。
+页面为单文件、无外部依赖，密钥只在本机浏览器中处理。
+
 ```yaml
 server:
   port: "8080"

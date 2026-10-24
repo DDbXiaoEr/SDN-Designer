@@ -31,6 +31,7 @@ OVN-Designer/
 │   ├── internal/provider/     # 腾讯/阿里/AWS/华为实现 + mock + 注册表（含库存拉取）
 │   ├── internal/tfversion/    # Terraform provider 已发布版本（Registry 拉取 + 缓存 + mock）
 │   ├── config.example.yaml    # 服务配置示例（复制为 config.yaml）
+│   ├── config-generator.html  # config.yaml 生成网页（单文件，浏览器本地生成/下载）
 │   └── README.md / README.en.md # 接口与运行说明（中英文）
 └── src/
     ├── main.js                # 应用入口：createApp(App).use(i18n).mount('#app')
@@ -247,7 +248,7 @@ OVN-Designer/
   `kind` 还可为 `gpuImages` / `gpuInstanceTypes`，从全量清单中过滤 GPU 规格与相关镜像
   （项上带 `gpu` / `gpuSpec` / `gpuCount` / `gpuMemoryGiB`），未配置密钥的厂商返回 501；
   密钥等配置在 `server/config.yaml`（YAML，环境变量可覆盖），`server/config.example.yaml` 为示例，
-  `mock: true` 可无凭证联调。
+  `server/config-generator.html` 可在浏览器中生成并下载配置，`mock: true` 可无凭证联调。
 - 规格条目可带 `zones`（该规格有货的完整可用区 ID 列表，缺省表示不限制），`catalog.js` 归一化时保留，
   并导出 `instanceTypeZones(vendor, type, region)`；`instanceTypeCatalog(vendor, gpu, region)` 会去掉
   当前 VPC 地域不可用/无货的规格（不进编辑器下拉）。URL 含 `{region}` 时按画布 VPC 地域拉取并缓存。

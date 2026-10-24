@@ -97,6 +97,10 @@ Configuration comes from a **YAML file**: copy `config.example.yaml` to `config.
 read; use `-config=/path/to/xxx.yaml` or `CONFIG_FILE` to point elsewhere. If the file does not
 exist, built-in defaults are used.
 
+You can also open [`config-generator.html`](./config-generator.html) in a browser, fill in the
+settings and credentials, then generate and download `config.yaml`. It is a single file with no
+external dependencies; secrets are handled only in the local browser.
+
 ```yaml
 server:
   port: "8080"
