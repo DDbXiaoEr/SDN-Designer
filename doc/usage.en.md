@@ -40,7 +40,8 @@ npm run preview # preview production build
 
 After opening the page:
 
-- The built-in demo (`Basic demo`) loads automatically on first visit. Use the "Load demo" dropdown in the toolbar to switch demos (`Basic demo` / `Load balancer demo`); if the canvas is not empty you'll be asked to confirm before overwriting.
+- The built-in demo (`Basic demo`) loads automatically on first visit. The "Load demo" dropdown in the toolbar groups demos into "Cloud demos" and "OVN demos"; if the canvas is not empty you'll be asked to confirm before overwriting.
+- "Save as demo" saves the current canvas as your own demo (enter a name and pick the Cloud / OVN category). Demos are stored in browser localStorage (only effective in this browser on this machine); saving with the same name and category asks to overwrite, and saved demos can be deleted from the menu.
 - The design is **auto-saved** to browser localStorage and survives a refresh; use "Save design" / "Import design" in the toolbar for explicit JSON backup and migration.
 
 ---
@@ -58,10 +59,11 @@ After opening the page:
 └─────────────────────────────────┴─────────────────┴─────────────┘
 ```
 
-- **Toolbar (top)**: switch cloud vendor, set the Provider version, switch language, load a demo, clear the canvas, save/import a design, link existing instances, export OVN / Terraform.
+- **Toolbar (top)**: switch cloud vendor, set the Provider version, language dropdown, load demos (grouped into Cloud / OVN), save the canvas as a demo, clear the canvas, save/import a design, link existing instances, export OVN / Terraform.
 - **Palette (left)**: two groups, "OVN Logical Network" and "Cloud Resources"; drag onto the canvas to create a node. The footer toggles **light / dark theme**.
 - **Canvas (center)**: drag nodes and connect them; the bottom-left controls zoom / fit view / lock; the grid snaps to 16px; the bottom-right minimap can pan and zoom.
 - **Inspector (right)**: shows a read-only spec summary for the selected node, plus "Edit" and "Delete" buttons.
+- **Sidebar collapse & resize**: drag the divider on either side to **resize** (double-click to reset); the round button on the divider **collapses / expands** the panel. The layout is remembered locally in the browser.
 - **Messages (bottom)**: rejected or duplicate connections are logged here; you can clear them.
 
 ---

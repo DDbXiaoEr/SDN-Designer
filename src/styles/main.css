@@ -103,6 +103,13 @@ button {
   cursor: pointer;
 }
 
+/* 拖拽侧边栏分隔条期间（App.vue 加上的类）：统一光标并禁止选中文本 */
+body.sidebar-resizing {
+  cursor: col-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 :focus-visible {
   outline: 2px solid var(--plot);
   outline-offset: 1px;

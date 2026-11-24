@@ -35,7 +35,7 @@ OVN-Designer/
 │   └── README.md / README.en.md # 接口与运行说明（中英文）
 └── src/
     ├── main.js                # 应用入口：createApp(App).use(i18n).mount('#app')
-    ├── App.vue                # 主编排：画布、拖拽、连线校验（含可用区库存提示 toast）、示例加载、保存/导入、关联现有实例、导出、创建对话框
+    ├── App.vue                # 主编排：画布、拖拽、连线校验（含可用区库存提示 toast）、示例加载、保存/导入、关联现有实例、导出、创建对话框、保存用户示例、侧边栏布局（折叠/调宽，localStorage 记忆）
     ├── styles/
     │   └── main.css           # 全局 CSS 变量与基础样式（浅色/深色主题令牌）
     ├── data/
@@ -45,7 +45,7 @@ OVN-Designer/
     │   ├── chargeTypes.js     # 各云厂商实例计费方式（包年包月/按量付费/抢占式）
     │   ├── disks.js           # 各云厂商云盘类型（系统盘/数据盘）
     │   ├── outputs.js         # 云资源「创建后可获取」属性（资源 ID/公网 IP）
-    │   ├── demo.js            # 内置示例拓扑（多套：基础/负载均衡；首次访问自动加载基础示例，工具栏下拉切换）
+    │   ├── demo.js            # 内置示例拓扑（基础/负载均衡属云资源分类，OVN 组网属 OVN 分类；带 category 用于菜单分组；首次访问自动加载基础示例，工具栏下拉切换）
     │   ├── inventoryLayout.js # 云上库存图 → 画布节点/边布局
     │   ├── images.js          # 各云厂商本地内置镜像列表（在线清单兜底）
     │   └── instanceTypes.js   # 各云厂商本地内置实例规格列表（在线清单兜底）
@@ -55,6 +55,7 @@ OVN-Designer/
     │   ├── inventory.js       # 按地域拉取已有云资源（来自 server /api/inventory）
     │   ├── providerVersions.js # Terraform provider 已发布版本（来自 server /api/providerVersions）
     │   ├── persistence.js     # 设计序列化/反序列化 + localStorage 自动保存 + 旧设计字段迁移（网卡 role、外部网络/NAT 默认值）
+    │   ├── userDemos.js       # 用户保存的示例（云资源/OVN 分类，localStorage 持久化；增删改查 + 深拷贝加载）
     │   ├── theme.js           # 主题（light/dark）：<html data-theme> + localStorage，提供 setTheme/toggleTheme
     │   └── vendor.js          # 当前云厂商 + 各厂商 provider 版本（ref，持久化到 localStorage）
     ├── nodes/
@@ -62,10 +63,11 @@ OVN-Designer/
     │   ├── ClusterNode.vue    # 集群分组节点外观（Host 自动归并后的大节点）
     │   └── index.js           # nodeTypes 映射（markRaw(BaseNode) 复用）
     ├── components/
-    │   ├── Palette.vue        # 左侧节点库（可拖拽，底部含浅色/深色主题切换）
-    │   ├── Toolbar.vue        # 顶部工具栏（厂商/Provider 版本/语言/加载示例/清空/保存/导入/关联现有实例/导出）
+    │   ├── Palette.vue        # 左侧节点库（可拖拽，底部含浅色/深色主题切换；宽度由 App.vue 控制，可折叠）
+    │   ├── Toolbar.vue        # 顶部工具栏（厂商/Provider 版本/语言下拉/加载示例分组/存为示例/清空/保存/导入/关联现有实例/导出）
     │   ├── ProviderVersionSelect.vue # Provider 版本输入 + 已发布版本下拉（搜索，选择生成 ~> 主.次）
-    │   ├── Inspector.vue      # 右侧属性面板（只读摘要 + 编辑/删除按钮）
+    │   ├── Inspector.vue      # 右侧属性面板（只读摘要 + 编辑/删除按钮；宽度由 App.vue 控制，可折叠）
+    │   ├── SaveDemoDialog.vue # 保存当前画布为示例对话框（名称 + 云资源/OVN 分类单选）
     │   ├── NodeEditorDialog.vue # 节点编辑弹窗（字段编辑 + 网卡/规则/路由/磁盘/输出分区）
 │   ├── CreateHostDialog.vue # 创建宿主机对话框（填写网卡信息）
 │   ├── ImportInventoryDialog.vue # 关联现有实例：选地域、拉取库存、预览后绘制到画布
@@ -136,13 +138,17 @@ OVN-Designer/
   删除 Cluster 节点会解散分组（移除内部隧道连线并还原 Host 绝对位置）。
   `Cluster → Host(控制节点)` 表示集群接入控制面（箭头指向控制节点，等效于集群内全部计算节点接入）；
   单独的计算 Host 也可直连控制节点。导出时只有已接入的计算节点写入 `ovn-remote` 并 `chassis-add`。
-  画布小地图 Teleport 到底部消息栏右侧（`#page-minimap`，与属性栏同宽 288px），不遮挡画布节点。
+  画布小地图 Teleport 到底部消息栏右侧（`#page-minimap`，固定宽 288px），不遮挡画布节点。
 - `NODE_TYPES` 中 `handles: { source, target }` 控制节点左右两侧的连接点数量（默认 2/2；
   Host 为 4/8、VM 为 4/2、KeyPair 为 2/4、Interconnect 为 1/8；为支持一对多接入，VPC/Subnet 为 8/2、
   Gateway/LoadBalancer 为 2/8、Instance 为 4/4）；`hidden: true` 的节点类型不会出现在左侧节点库。
 - 画布滚动条 `CanvasScrollbars`（作为 `VueFlow` 插槽子节点，与画布共用同一实例）：
   以「所有节点包围盒 + 边距」为内容区域，横向/纵向滑块拖动即调用 `setViewport` 平移视图，
   画布拖拽/缩放时滑块同步更新；内容未超出时滑块占满轨道（`axisGeo` 计算几何）。
+- 侧边栏布局（`App.vue`）：节点库/属性栏宽度可拖拽分隔条调整（分隔条位于面板与画布之间，悬停高亮；
+  双击复位默认宽 228px/288px，范围分别 200–420 / 240–480），分隔条上的圆形按钮可折叠/展开面板
+  （折叠后分隔条保留以便再展开）；宽度与折叠状态持久化到 localStorage（`ovn-designer.layout`），
+  拖拽期间给 `body` 加 `sidebar-resizing` 类（统一光标并禁止选中，见 `main.css`）。
 - 点击连线即删除：`App.vue` 的 `onEdgeClick` → `removeEdge`（Host↔Host 隧道连线删除后重算集群）；
   连线通过 `interactionWidth` 与 CSS 扩大可点击热区，悬停时高亮为警示色作为反馈。
 - 连线校验失败时的反馈：`onConnect` 对不合法（`canConnect` 返回空）/重复的连线，
@@ -279,10 +285,16 @@ OVN-Designer/
   导出优先使用节点；未连线时回退到内联 `keyPair`（兼容旧设计），密码登录不受影响。
 - 节点属性编辑在 `NodeEditorDialog` 弹窗中完成：双击节点或点击右侧面板的「编辑」打开；
   `Inspector` 仅显示只读摘要与编辑/删除按钮。
-- 内置示例拓扑定义于 `data/demo.js`：`DEMOS` 按 key 提供多套示例（`basic` 基础、`loadbalancer` 负载均衡），
-  `DEMO_LIST` 为工具栏下拉顺序，`createDemoDesign(key)` 返回对应示例深拷贝（缺省 `basic`）；
-  首次访问（无本地保存设计）自动加载 `basic`，工具栏「加载示例」下拉可切换（画布非空时先确认）；
-  边的标签在加载时按当前语言解析。示例名称走 i18n 的 `toolbar.demo_<key>`。
+- 内置示例拓扑定义于 `data/demo.js`：`DEMOS` 按 key 提供多套示例（`basic` 基础、`loadbalancer` 负载均衡为云资源示例，
+  `ovn` OVN 组网示例：控制节点 + 宿主机集群 + KVM 虚拟机 + 内外交换机 + 分布式网关路由器），
+  每套带 `category`（'cloud' / 'ovn'）用于「加载示例」菜单分组，`DEMO_LIST` 为工具栏下拉顺序，
+  `createDemoDesign(key)` 返回对应示例深拷贝（缺省 `basic`）；首次访问（无本地保存设计）自动加载 `basic`，
+  边标签在加载时按当前语言从连接规则解析（`App.vue` 的 `withRuleLabels`，库存导入共用）。示例名称走 i18n 的 `toolbar.demo_<key>`。
+- 用户示例（`store/userDemos.js`）：工具栏「存为示例」打开 `SaveDemoDialog`（名称 + 云资源/OVN 分类单选，
+  默认分类按画布是否含 OVN 节点推断），内容复用 `serializeDesign` 序列化并剥离边的本地化标签与类型，
+  以 `user_` 前缀 id 存入 localStorage（`ovn-designer-demos`，仅本机浏览器生效）；同名同分类保存时确认覆盖，
+  画布为空时给出提示。「加载示例」菜单按「云资源示例 / OVN 示例」分组展示内置与用户示例，
+  用户示例项带删除按钮（确认后 `removeUserDemo`）；加载用户示例同样走 `withRuleLabels` 解析边标签。
 
 ### OVN 导出（按执行节点拆分）
 

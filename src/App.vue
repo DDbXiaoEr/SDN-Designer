@@ -10,6 +10,14 @@ import { NODE_TYPES, resolveConnection, isComputeTunnel, isControllerHost, orien
 import { nodeLabelKey, retargetCloudNodeData } from './data/vendors.js'
 import { createDemoDesign } from './data/demo.js'
 import { createDesigner, nextId } from './store/designer.js'
+import {
+  saveUserDemo,
+  findUserDemoByName,
+  getUserDemo,
+  updateUserDemo,
+  removeUserDemo,
+  createUserDemoDesign,
+} from './store/userDemos.js'
 import { exportOvn, validateOvn } from './export/ovn.js'
 import { exportTerraform } from './export/terraform/index.js'
 import { validateZones, validateInstanceZones, validateGatewaySources, validateLoadBalancers, isExisting } from './export/terraform/common.js'
@@ -25,6 +33,7 @@ import ExportModal from './components/ExportModal.vue'
 import CreateHostDialog from './components/CreateHostDialog.vue'
 import ImportInventoryDialog from './components/ImportInventoryDialog.vue'
 import NodeEditorDialog from './components/NodeEditorDialog.vue'
+import SaveDemoDialog from './components/SaveDemoDialog.vue'
 import MessagePanel from './components/MessagePanel.vue'
 import CanvasScrollbars from './components/CanvasScrollbars.vue'
 
@@ -105,6 +114,38 @@ function clearMessages() {
   messages.value = []
 }
 
+// ---- 保存当前画布为示例（分云资源 / OVN 两类，localStorage 持久化） ----
+const saveDemoOpen = ref(false)
+const saveDemoDefaultCategory = ref('cloud')
+
+function onSaveDemo() {
+  if (!nodes.value.length) {
+    window.alert(t('savedDemo.emptyCanvas'))
+    return
+  }
+  // 默认分类按画布内容推断：含 OVN 节点归 OVN 示例，否则云资源示例
+  saveDemoDefaultCategory.value = nodes.value.some((n) => NODE_TYPES[n.type] && NODE_TYPES[n.type].category === 'ovn')
+    ? 'ovn'
+    : 'cloud'
+  saveDemoOpen.value = true
+}
+
+function onSaveDemoConfirm({ name, category }) {
+  const existing = findUserDemoByName(name, category)
+  if (existing && !window.confirm(t('savedDemo.overwriteConfirm', { name }))) return
+  if (existing) updateUserDemo(existing.id, nodes.value, edges.value)
+  else saveUserDemo(name, category, nodes.value, edges.value)
+  saveDemoOpen.value = false
+  pushMessage('info', t('savedDemo.savedTip', { name }))
+}
+
+function onRemoveUserDemo(id) {
+  const demo = getUserDemo(id)
+  if (!demo) return
+  if (!window.confirm(t('toolbar.deleteDemoConfirm', { name: demo.name }))) return
+  removeUserDemo(id)
+}
+
 // 节点在消息中的展示：类型名 + 名称
 function nodeRef(node) {
   const def = NODE_TYPES[node.type]
@@ -127,26 +168,38 @@ function connectionHint(source, target) {
   return t('messages.connectionHint')
 }
 
-// 载入内置示例拓扑；边标签按当前语言从连接规则解析
-function applyDemo(key = 'basic') {
-  const { nodes: demoNodes, edges: demoEdges } = createDemoDesign(key)
-  const withLabels = demoEdges.map((e) => {
-    const source = demoNodes.find((n) => n.id === e.source)
-    const target = demoNodes.find((n) => n.id === e.target)
+// 边标签按当前语言从连接规则解析（内置示例 / 用户保存示例 / 库存导入共用）
+function withRuleLabels(listNodes, listEdges) {
+  return listEdges.map((e) => {
+    const source = listNodes.find((n) => n.id === e.source)
+    const target = listNodes.find((n) => n.id === e.target)
     const oriented = orientControlPlaneConnection(source, target, e)
-    const from = demoNodes.find((n) => n.id === oriented.source)
-    const to = demoNodes.find((n) => n.id === oriented.target)
+    const from = listNodes.find((n) => n.id === oriented.source)
+    const to = listNodes.find((n) => n.id === oriented.target)
     const rule = resolveConnection(from, to)
     return { ...oriented, type: 'default', label: rule ? t(rule.label) : '' }
   })
+}
+
+// 载入内置示例拓扑
+function applyDemo(key = 'basic') {
+  const { nodes: demoNodes, edges: demoEdges } = createDemoDesign(key)
   vf.setNodes(demoNodes)
-  vf.setEdges(withLabels)
+  vf.setEdges(withRuleLabels(demoNodes, demoEdges))
   selectedId.value = null
 }
 
-// 工具栏按钮：画布非空时先确认，避免覆盖现有设计
+// 工具栏按钮：画布非空时先确认，避免覆盖现有设计；user_ 前缀为用户保存的示例
 function onLoadDemo(key) {
   if (nodes.value.length && !window.confirm(t('toolbar.loadDemoConfirm'))) return
+  if (key.startsWith('user_')) {
+    const demo = createUserDemoDesign(key)
+    if (!demo) return
+    vf.setNodes(demo.nodes)
+    vf.setEdges(withRuleLabels(demo.nodes, demo.edges))
+    selectedId.value = null
+    return
+  }
   applyDemo(key)
 }
 
@@ -156,17 +209,8 @@ function onImportInventory() {
 
 function applyInventoryDesign(design) {
   const loadedNodes = design.nodes || []
-  const loadedEdges = (design.edges || []).map((e) => {
-    const source = loadedNodes.find((n) => n.id === e.source)
-    const target = loadedNodes.find((n) => n.id === e.target)
-    const oriented = orientControlPlaneConnection(source, target, e)
-    const from = loadedNodes.find((n) => n.id === oriented.source)
-    const to = loadedNodes.find((n) => n.id === oriented.target)
-    const rule = resolveConnection(from, to)
-    return { ...oriented, type: 'default', label: rule ? t(rule.label) : '' }
-  })
   vf.setNodes(loadedNodes)
-  vf.setEdges(loadedEdges)
+  vf.setEdges(withRuleLabels(loadedNodes, design.edges || []))
   selectedId.value = null
   inventoryDialogOpen.value = false
   requestAnimationFrame(() => vf.fitView && vf.fitView({ padding: 0.2 }))
@@ -467,6 +511,92 @@ function buildTerraform(adopt) {
   }
 }
 
+// ---- 侧边栏布局：宽度可拖拽调整、可折叠，状态持久化到 localStorage ----
+const LAYOUT_KEY = 'ovn-designer.layout'
+const PALETTE_DEFAULT_WIDTH = 228
+const INSPECTOR_DEFAULT_WIDTH = 288
+const WIDTH_LIMITS = {
+  palette: { min: 200, max: 420 },
+  inspector: { min: 240, max: 480 },
+}
+
+// 宽度夹取到允许范围，避免保存了越界的历史值
+function clampWidth(side, width) {
+  const { min, max } = WIDTH_LIMITS[side]
+  return Math.min(max, Math.max(min, Math.round(width)))
+}
+
+function loadLayout() {
+  const fallback = {
+    paletteWidth: PALETTE_DEFAULT_WIDTH,
+    inspectorWidth: INSPECTOR_DEFAULT_WIDTH,
+    paletteCollapsed: false,
+    inspectorCollapsed: false,
+  }
+  if (typeof localStorage === 'undefined') return fallback
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null')
+    if (!saved) return fallback
+    return {
+      paletteWidth: clampWidth('palette', saved.paletteWidth || fallback.paletteWidth),
+      inspectorWidth: clampWidth('inspector', saved.inspectorWidth || fallback.inspectorWidth),
+      paletteCollapsed: !!saved.paletteCollapsed,
+      inspectorCollapsed: !!saved.inspectorCollapsed,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+const layout = ref(loadLayout())
+watch(
+  layout,
+  (v) => {
+    if (typeof localStorage === 'undefined') return
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(v))
+    } catch {
+      /* localStorage 不可用时忽略 */
+    }
+  },
+  { deep: true }
+)
+
+// 分隔条拖拽：pointermove 挂在 window 上，拖出分隔条也能继续调整
+const resizing = ref(null) // { side, startX, startWidth }
+function onResizeStart(side, e) {
+  e.preventDefault()
+  resizing.value = {
+    side,
+    startX: e.clientX,
+    startWidth: side === 'palette' ? layout.value.paletteWidth : layout.value.inspectorWidth,
+  }
+  // 拖拽期间禁用文本选择并统一光标（全局类见 main.css）
+  document.body.classList.add('sidebar-resizing')
+  window.addEventListener('pointermove', onResizeMove)
+  window.addEventListener('pointerup', onResizeEnd)
+}
+function onResizeMove(e) {
+  const r = resizing.value
+  if (!r) return
+  // 左侧面板向右拖为加宽，右侧面板向左拖为加宽
+  const delta = r.side === 'palette' ? e.clientX - r.startX : r.startX - e.clientX
+  const width = clampWidth(r.side, r.startWidth + delta)
+  if (r.side === 'palette') layout.value.paletteWidth = width
+  else layout.value.inspectorWidth = width
+}
+function onResizeEnd() {
+  resizing.value = null
+  document.body.classList.remove('sidebar-resizing')
+  window.removeEventListener('pointermove', onResizeMove)
+  window.removeEventListener('pointerup', onResizeEnd)
+}
+// 双击分隔条恢复默认宽度
+function resetSidebarWidth(side) {
+  if (side === 'palette') layout.value.paletteWidth = PALETTE_DEFAULT_WIDTH
+  else layout.value.inspectorWidth = INSPECTOR_DEFAULT_WIDTH
+}
+
 const nodesCount = computed(() => nodes.value.length)
 
 // 画布网格与连线颜色随主题变化（连线颜色主要由 CSS 变量驱动，见下方样式）
@@ -503,6 +633,8 @@ const edgeOptions = computed(() => ({
       @import-design="triggerImport"
       @import-inventory="onImportInventory"
       @load-demo="onLoadDemo"
+      @save-demo="onSaveDemo"
+      @remove-user-demo="onRemoveUserDemo"
       @change-vendor="onVendorChange"
     />
     <!-- 底部先挂载，Teleport 才能找到 #page-minimap；视觉上用 order 仍放在最下 -->
@@ -511,9 +643,53 @@ const edgeOptions = computed(() => ({
       <div id="page-minimap" class="page-minimap" />
     </div>
     <div class="main">
-      <Palette />
+      <Palette v-show="!layout.paletteCollapsed" :style="{ width: layout.paletteWidth + 'px' }" />
+      <!-- 左侧分隔条：拖拽调宽 / 双击复位 / 按钮折叠（折叠后保留以便展开） -->
+      <div
+        class="resizer"
+        :class="{ active: resizing && resizing.side === 'palette' }"
+        :title="t('layout.resizeHint')"
+        @pointerdown="onResizeStart('palette', $event)"
+        @dblclick="resetSidebarWidth('palette')"
+      >
+        <button
+          type="button"
+          class="collapse-btn"
+          :title="layout.paletteCollapsed ? t('layout.expandPalette') : t('layout.collapsePalette')"
+          :aria-label="layout.paletteCollapsed ? t('layout.expandPalette') : t('layout.collapsePalette')"
+          @pointerdown.stop
+          @dblclick.stop
+          @click.stop="layout.paletteCollapsed = !layout.paletteCollapsed"
+        >
+          <svg viewBox="0 0 10 10" fill="none" aria-hidden="true" :class="{ flip: layout.paletteCollapsed }">
+            <path d="M6.5 2 3.5 5l3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+      <!-- 右侧分隔条与属性栏同为 order:2，DOM 在属性栏之前 → 视觉在画布与属性栏之间 -->
+      <div
+        class="resizer order-right"
+        :class="{ active: resizing && resizing.side === 'inspector' }"
+        :title="t('layout.resizeHint')"
+        @pointerdown="onResizeStart('inspector', $event)"
+        @dblclick="resetSidebarWidth('inspector')"
+      >
+        <button
+          type="button"
+          class="collapse-btn"
+          :title="layout.inspectorCollapsed ? t('layout.expandInspector') : t('layout.collapseInspector')"
+          :aria-label="layout.inspectorCollapsed ? t('layout.expandInspector') : t('layout.collapseInspector')"
+          @pointerdown.stop
+          @dblclick.stop
+          @click.stop="layout.inspectorCollapsed = !layout.inspectorCollapsed"
+        >
+          <svg viewBox="0 0 10 10" fill="none" aria-hidden="true" :class="{ flip: !layout.inspectorCollapsed }">
+            <path d="M6.5 2 3.5 5l3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
       <!-- 先挂属性栏，视觉顺序用 flex order 保持画布在中、属性栏在右 -->
-      <Inspector @edit="onEditSelected" />
+      <Inspector v-show="!layout.inspectorCollapsed" :style="{ width: layout.inspectorWidth + 'px' }" @edit="onEditSelected" />
       <div class="canvas">
         <VueFlow
           :node-types="nodeTypes"
@@ -576,6 +752,13 @@ const edgeOptions = computed(() => ({
       @close="editorOpen = false"
     />
 
+    <SaveDemoDialog
+      v-if="saveDemoOpen"
+      :default-category="saveDemoDefaultCategory"
+      @confirm="onSaveDemoConfirm"
+      @cancel="saveDemoOpen = false"
+    />
+
     <input
       ref="fileInput"
       type="file"
@@ -612,6 +795,65 @@ const edgeOptions = computed(() => ({
   order: 1;
   position: relative;
   background: var(--paper);
+}
+/* 侧边栏分隔条：拖拽调整宽度，悬停显示高亮线 */
+.resizer {
+  position: relative;
+  flex: 0 0 6px;
+  order: 0;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer.order-right {
+  order: 2;
+}
+.resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+.resizer:hover::after,
+.resizer.active::after {
+  background: var(--plot);
+}
+/* 折叠/展开按钮：骑在分隔条上的圆形小按钮 */
+.collapse-btn {
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-dim);
+  cursor: pointer;
+  z-index: 6;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.collapse-btn:hover {
+  color: var(--plot);
+  border-color: var(--plot);
+  background: var(--plot-soft);
+}
+.collapse-btn svg {
+  width: 10px;
+  height: 10px;
+}
+/* 箭头默认朝左；flip 用于朝右（左栏展开/右栏收起方向） */
+.collapse-btn svg.flip {
+  transform: scaleX(-1);
 }
 .bottom {
   display: flex;

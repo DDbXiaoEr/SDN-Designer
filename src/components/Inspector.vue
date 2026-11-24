@@ -58,9 +58,11 @@ const summary = computed(() =>
 
 <style scoped>
 .inspector {
-  width: 288px;
+  /* 宽度由 App.vue 布局状态控制（可拖拽调整），这里只保留外观 */
   flex-shrink: 0;
   order: 2;
+  min-width: 0;
+  overflow-x: hidden;
   background: var(--surface);
   border-left: 1px solid var(--rule);
   padding: 16px;

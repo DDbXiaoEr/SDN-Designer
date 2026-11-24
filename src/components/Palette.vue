@@ -96,13 +96,15 @@ function onDragStart(e, type) {
 
 <style scoped>
 .palette {
-  width: 228px;
+  /* 宽度由 App.vue 布局状态控制（可拖拽调整），这里只保留外观 */
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   background: var(--surface);
   border-right: 1px solid var(--rule);
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 .palette-scroll {
   flex: 1;

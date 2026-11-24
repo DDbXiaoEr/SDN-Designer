@@ -35,7 +35,7 @@ OVN-Designer/
 │   └── README.md / README.en.md # API and run instructions (zh / en)
 └── src/
     ├── main.js                # App entry: createApp(App).use(i18n).mount('#app')
-    ├── App.vue                # Orchestration: canvas, drag-drop, connection validation (incl. zone stock toast), demo loading, save/import, link existing instances, export, creation dialogs
+    ├── App.vue                # Orchestration: canvas, drag-drop, connection validation (incl. zone stock toast), demo loading, save/import, link existing instances, export, creation dialogs, saving user demos, sidebar layout (collapse/resize, remembered in localStorage)
     ├── styles/
     │   └── main.css           # Global CSS variables and base styles (light/dark theme tokens)
     ├── data/
@@ -45,7 +45,7 @@ OVN-Designer/
     │   ├── chargeTypes.js     # Per-vendor instance charge types (subscription/pay-as-you-go/spot)
     │   ├── disks.js           # Per-vendor disk types (system/data)
     │   ├── outputs.js         # Cloud resource "available after creation" attributes (resource ID / public IP)
-    │   ├── demo.js            # Built-in demo topologies (basic/load-balancer; basic auto-loads on first visit, toolbar dropdown switches)
+    │   ├── demo.js            # Built-in demo topologies (basic/load-balancer in the cloud category, OVN network in the OVN category; each has a category for menu grouping; basic auto-loads on first visit, toolbar dropdown switches)
     │   ├── inventoryLayout.js # Cloud inventory graph -> canvas node/edge layout
     │   ├── images.js          # Per-vendor local built-in image lists (fallback for online catalogs)
     │   └── instanceTypes.js   # Per-vendor local built-in instance type lists (fallback for online catalogs)
@@ -55,6 +55,7 @@ OVN-Designer/
     │   ├── inventory.js       # Fetch existing cloud resources by region (from server /api/inventory)
     │   ├── providerVersions.js # Published Terraform provider versions (from server /api/providerVersions)
     │   ├── persistence.js     # Design serialize/deserialize + localStorage autosave + legacy design field migration (NIC role, external network/NAT defaults)
+    │   ├── userDemos.js       # User-saved demos (cloud/OVN categories, persisted in localStorage; CRUD + deep-copy loading)
     │   ├── theme.js           # Theme (light/dark): <html data-theme> + localStorage, exposes setTheme/toggleTheme
     │   └── vendor.js          # Current vendor + per-vendor provider versions (ref, persisted to localStorage)
     ├── nodes/
@@ -62,10 +63,11 @@ OVN-Designer/
     │   ├── ClusterNode.vue    # Cluster group node appearance (large node after hosts auto-merge)
     │   └── index.js           # nodeTypes map (reuse markRaw(BaseNode))
     ├── components/
-    │   ├── Palette.vue        # Left palette (draggable; light/dark theme toggle at the bottom)
-    │   ├── Toolbar.vue        # Top toolbar (vendor/provider version/language/load demo/clear/save/import/link existing/export)
+    │   ├── Palette.vue        # Left palette (draggable; light/dark theme toggle at the bottom; width controlled by App.vue, collapsible)
+    │   ├── Toolbar.vue        # Top toolbar (vendor/provider version/language dropdown/grouped load demo/save as demo/clear/save/import/link existing/export)
     │   ├── ProviderVersionSelect.vue # Provider version input + published-version dropdown (search; picking generates ~> major.minor)
-    │   ├── Inspector.vue      # Right inspector (read-only summary + edit/delete buttons)
+    │   ├── Inspector.vue      # Right inspector (read-only summary + edit/delete buttons; width controlled by App.vue, collapsible)
+    │   ├── SaveDemoDialog.vue # Save-current-canvas-as-demo dialog (name + cloud/OVN category radio)
     │   ├── NodeEditorDialog.vue # Node editor dialog (field editing + NIC/rules/routes/disks/output sections)
     │   ├── CreateHostDialog.vue # Host creation dialog (fill in NIC info)
     │   ├── ImportInventoryDialog.vue # Link existing instances: pick region, fetch inventory, preview then draw to canvas
@@ -136,13 +138,18 @@ Node object: `{ id, type, position: {x,y}, data: {...} }`
   Deleting the Cluster node dissolves the grouping (removes the internal tunnel connections and restores hosts' absolute positions).
   `Cluster → Host(control node)` means the cluster joins the control plane (the arrow points to the control node; equivalent to all compute nodes in the cluster joining);
   an individual compute Host can also connect directly to the control node. On export, only joined compute nodes write `ovn-remote` and run `chassis-add`.
-  The canvas minimap is Teleported to the right side of the bottom message bar (`#page-minimap`, same width as the inspector, 288px) so it does not cover canvas nodes.
+  The canvas minimap is Teleported to the right side of the bottom message bar (`#page-minimap`, fixed 288px wide) so it does not cover canvas nodes.
 - `handles: { source, target }` in `NODE_TYPES` controls the number of handles on the left/right sides of a node (default 2/2;
   Host is 4/8, VM is 4/2, KeyPair is 2/4, Interconnect is 1/8; to support many-to-one intake, VPC/Subnet are 8/2,
   Gateway/LoadBalancer are 2/8, Instance is 4/4); node types with `hidden: true` do not appear in the left palette.
 - Canvas scrollbars `CanvasScrollbars` (a `VueFlow` slot child sharing the same instance as the canvas):
   the content area is the bounding box of all nodes plus margins; dragging the horizontal/vertical slider calls `setViewport` to pan,
   and the sliders update as the canvas is dragged/zoomed; when the content does not overflow, the slider fills the track (`axisGeo` computes the geometry).
+- Sidebar layout (`App.vue`): the palette/inspector widths are adjusted by dragging the dividers between the panels and the canvas
+  (hover highlight; double-click resets to the default 228px/288px; ranges are 200–420 / 240–480), and the round button on each divider
+  collapses/expands the panel (the divider stays visible while collapsed so the panel can be restored); width and collapsed state are
+  persisted to localStorage (`ovn-designer.layout`). While dragging, `body` gets a `sidebar-resizing` class (unified cursor + no text
+  selection, see `main.css`).
 - Clicking an edge deletes it: `onEdgeClick` in `App.vue` → `removeEdge` (deleting a Host↔Host tunnel edge recomputes clusters);
   edges enlarge their clickable hit area via `interactionWidth` and CSS, and highlight in the warning color on hover as feedback.
 - Feedback when connection validation fails: for illegal (`canConnect` returns empty) or duplicate connections, `onConnect`
@@ -279,10 +286,18 @@ Node object: `{ id, type, position: {x,y}, data: {...} }`
   export prefers the node; when not connected it falls back to the inline `keyPair` (compatible with legacy designs), and password login is unaffected.
 - Node property editing is done in the `NodeEditorDialog`: opened by double-clicking a node or clicking "Edit" in the right panel;
   `Inspector` only shows a read-only summary and edit/delete buttons.
-- The built-in demo topologies are defined in `data/demo.js`: `DEMOS` provides multiple demos by key (`basic`, `loadbalancer`),
-  `DEMO_LIST` is the toolbar dropdown order, and `createDemoDesign(key)` returns a deep copy of the demo (defaults to `basic`);
-  on first visit (no locally saved design) `basic` loads automatically, and the toolbar "Load demo" dropdown switches demos (confirming first if the canvas is not empty);
-  edge labels are resolved in the current language on load. Demo names go through i18n's `toolbar.demo_<key>`.
+- The built-in demo topologies are defined in `data/demo.js`: `DEMOS` provides multiple demos by key (`basic`, `loadbalancer` are cloud demos;
+  `ovn` is the OVN network demo: control node + host cluster + KVM VMs + internal/external switches + distributed gateway router),
+  each with a `category` ('cloud' / 'ovn') used for grouping in the "Load demo" menu; `DEMO_LIST` is the toolbar dropdown order,
+  and `createDemoDesign(key)` returns a deep copy of the demo (defaults to `basic`);
+  on first visit (no locally saved design) `basic` loads automatically, and edge labels are resolved in the current language
+  from the connection rules on load (`withRuleLabels` in `App.vue`, shared with inventory import). Demo names go through i18n's `toolbar.demo_<key>`.
+- User demos (`store/userDemos.js`): the toolbar "Save as demo" opens `SaveDemoDialog` (name + cloud/OVN category radio;
+  the default category is inferred from whether the canvas contains OVN nodes). Content reuses `serializeDesign` with edge
+  labels/types stripped, stored in localStorage (`ovn-designer-demos`, effective only in this browser) under a `user_`-prefixed id;
+  saving with the same name and category asks to overwrite, and an empty canvas shows a hint. The "Load demo" menu shows built-in
+  and user demos grouped into "Cloud demos / OVN demos"; user demo rows have a delete button (removed via `removeUserDemo` after confirm);
+  loading a user demo also resolves edge labels via `withRuleLabels`.
 
 ### OVN Export (split by execution node)
 

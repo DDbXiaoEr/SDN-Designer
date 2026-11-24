@@ -1,9 +1,10 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { setLocale, SUPPORTED_LOCALES } from '../i18n/index.js'
+import { setLocale, SUPPORTED_LOCALES, LOCALE_LABELS } from '../i18n/index.js'
 import { VENDORS } from '../data/vendors.js'
-import { DEMO_LIST } from '../data/demo.js'
+import { DEMO_LIST, DEMOS } from '../data/demo.js'
+import { userDemos } from '../store/userDemos.js'
 import { vendor, providerVersion, setProviderVersion } from '../store/vendor.js'
 import { providerVersionOptions } from '../store/providerVersions.js'
 import ProviderVersionSelect from './ProviderVersionSelect.vue'
@@ -12,16 +13,38 @@ defineProps({
   nodesCount: { type: Number, default: 0 },
 })
 
-const emit = defineEmits(['export-ovn', 'export-terraform', 'clear', 'save-design', 'import-design', 'import-inventory', 'load-demo', 'change-vendor'])
+const emit = defineEmits(['export-ovn', 'export-terraform', 'clear', 'save-design', 'import-design', 'import-inventory', 'load-demo', 'save-demo', 'remove-user-demo', 'change-vendor'])
 
 const { t, locale } = useI18n()
 
-// 示例下拉：选择具体示例后携带 key 触发加载
+// 示例下拉：按「云资源 / OVN」分组，内置示例按定义归组，用户示例按保存时的分类归组
+const demoGroups = computed(() => {
+  const builtin = (category) =>
+    DEMO_LIST.filter((k) => (DEMOS[k].category || 'cloud') === category).map((k) => ({
+      key: k,
+      name: t(`toolbar.demo_${k}`),
+      user: false,
+    }))
+  const saved = (category) =>
+    userDemos.value
+      .filter((d) => d.category === category)
+      .map((d) => ({ key: d.id, name: d.name, user: true }))
+  return [
+    { key: 'cloud', label: t('toolbar.demoGroupCloud'), items: [...builtin('cloud'), ...saved('cloud')] },
+    { key: 'ovn', label: t('toolbar.demoGroupOvn'), items: [...builtin('ovn'), ...saved('ovn')] },
+  ]
+})
+
 const demoMenu = ref(null)
 const demoOpen = ref(false)
 function onPickDemo(key) {
   demoOpen.value = false
   emit('load-demo', key)
+}
+// 删除用户保存的示例（仅菜单项上的 ×，不影响内置示例）
+function onRemoveDemo(key) {
+  demoOpen.value = false
+  emit('remove-user-demo', key)
 }
 function onDocClick(e) {
   if (demoOpen.value && demoMenu.value && !demoMenu.value.contains(e.target)) demoOpen.value = false
@@ -29,10 +52,9 @@ function onDocClick(e) {
 onMounted(() => document.addEventListener('click', onDocClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
-function switchLocale() {
-  const idx = SUPPORTED_LOCALES.indexOf(locale.value)
-  const next = SUPPORTED_LOCALES[(idx + 1) % SUPPORTED_LOCALES.length]
-  setLocale(next)
+// 语言下拉：直接切换到选中的语言（替代原点击循环切换）
+function onLocaleChange(e) {
+  setLocale(e.target.value)
 }
 
 function onVendorChange(e) {
@@ -75,15 +97,38 @@ function onProviderVersionChange(value) {
         />
       </label>
       <span class="divider" aria-hidden="true" />
-      <button class="ghost" @click="switchLocale">{{ t('toolbar.language') }}: {{ locale }}</button>
+      <select
+        class="lang-select"
+        :value="locale"
+        :aria-label="t('toolbar.language')"
+        :title="t('toolbar.language')"
+        @change="onLocaleChange"
+      >
+        <option v-for="l in SUPPORTED_LOCALES" :key="l" :value="l">{{ LOCALE_LABELS[l] }}</option>
+      </select>
       <div ref="demoMenu" class="demo-menu">
         <button class="ghost" @click="demoOpen = !demoOpen">{{ t('toolbar.loadDemo') }} ▾</button>
         <div v-if="demoOpen" class="demo-list">
-          <button v-for="d in DEMO_LIST" :key="d" class="demo-item" @click="onPickDemo(d)">
-            {{ t(`toolbar.demo_${d}`) }}
-          </button>
+          <template v-for="g in demoGroups" :key="g.key">
+            <div class="demo-group-label">{{ g.label }}</div>
+            <div v-for="d in g.items" :key="g.key + ':' + d.key" class="demo-row">
+              <button class="demo-item" :title="d.name" @click="onPickDemo(d.key)">
+                <span class="demo-name">{{ d.name }}</span>
+              </button>
+              <button
+                v-if="d.user"
+                class="demo-del"
+                :title="t('toolbar.deleteDemo')"
+                @click.stop="onRemoveDemo(d.key)"
+              >
+                ×
+              </button>
+            </div>
+            <div v-if="!g.items.length" class="demo-empty">{{ t('toolbar.demoGroupEmpty') }}</div>
+          </template>
         </div>
       </div>
+      <button class="ghost" @click="emit('save-demo')">{{ t('toolbar.saveDemo') }}</button>
       <button class="ghost" @click="emit('clear')">{{ t('toolbar.clear') }}</button>
       <button class="ghost" @click="emit('save-design')">{{ t('toolbar.saveDesign') }}</button>
       <button class="ghost" @click="emit('import-design')">{{ t('toolbar.importDesign') }}</button>
@@ -211,7 +256,8 @@ button.ghost:hover {
   color: var(--ink);
   background: var(--paper);
 }
-.vendor-select {
+.vendor-select,
+.lang-select {
   border: 1px solid var(--rule-strong);
   background: var(--surface-2);
   color: var(--ink);
@@ -238,16 +284,53 @@ button.ghost:hover {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  min-width: 168px;
+  min-width: 184px;
+  max-height: 60vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 4px;
+  padding: 6px 4px 4px;
   background: var(--surface-2);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   box-shadow: var(--shadow-modal);
   z-index: 30;
+}
+.demo-group-label {
+  padding: 6px 10px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink-dim);
+}
+.demo-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+.demo-row .demo-item {
+  flex: 1;
+  min-width: 0;
+}
+.demo-row .demo-del {
+  flex: 0 0 auto;
+  width: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: 14px;
+  border-radius: var(--radius-sm);
+}
+.demo-row .demo-del:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.demo-empty {
+  padding: 4px 10px 8px;
+  font-size: 11px;
+  color: var(--ink-dim);
 }
 .demo-item {
   border: none;
@@ -259,5 +342,11 @@ button.ghost:hover {
 .demo-item:hover {
   background: var(--paper);
   border-color: transparent;
+}
+.demo-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

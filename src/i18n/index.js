@@ -3,6 +3,11 @@ import zhCN from './locales/zh-CN.js'
 import enUS from './locales/en-US.js'
 
 export const SUPPORTED_LOCALES = ['zh-CN', 'en-US']
+// 语言下拉框的显示名（用各语言的原生写法，不走翻译）
+export const LOCALE_LABELS = {
+  'zh-CN': '中文',
+  'en-US': 'English',
+}
 const STORAGE_KEY = 'ovn-designer-locale'
 
 function initialLocale() {
