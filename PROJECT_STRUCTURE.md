@@ -291,7 +291,8 @@ OVN-Designer/
   `createDemoDesign(key)` 返回对应示例深拷贝（缺省 `basic`）；首次访问（无本地保存设计）自动加载 `basic`，
   边标签在加载时按当前语言从连接规则解析（`App.vue` 的 `withRuleLabels`，库存导入共用）。示例名称走 i18n 的 `toolbar.demo_<key>`。
 - 用户示例（`store/userDemos.js`）：工具栏「存为示例」打开 `SaveDemoDialog`（名称 + 云资源/OVN 分类单选，
-  默认分类按画布是否含 OVN 节点推断），内容复用 `serializeDesign` 序列化并剥离边的本地化标签与类型，
+  默认分类按画布是否含 OVN 节点推断；弹窗顶部有醒目提示说明示例仅存本机浏览器、清理缓存后丢失），
+  内容复用 `serializeDesign` 序列化并剥离边的本地化标签与类型，
   以 `user_` 前缀 id 存入 localStorage（`ovn-designer-demos`，仅本机浏览器生效）；同名同分类保存时确认覆盖，
   画布为空时给出提示。「加载示例」菜单按「云资源示例 / OVN 示例」分组展示内置与用户示例，
   用户示例项带删除按钮（确认后 `removeUserDemo`）；加载用户示例同样走 `withRuleLabels` 解析边标签。

@@ -424,6 +424,8 @@ export default {
     categoryCloud: '云资源示例',
     categoryOvn: 'OVN 示例',
     categoryHint: '分类仅用于在「加载示例」菜单中分组展示；同名同分类保存时会提示覆盖',
+    localOnlyTitle: '仅保存在本机',
+    localOnlyNotice: '保存的示例只存储在当前浏览器（localStorage）中，不会同步到其他设备或浏览器；清理浏览器缓存/站点数据后示例会丢失，请及时导出备份重要拓扑。',
     overwriteConfirm: '已存在同名示例「{name}」，是否覆盖？',
     savedTip: '示例「{name}」已保存，可在「加载示例」菜单中查看',
     emptyCanvas: '画布为空，请先添加节点再保存为示例',

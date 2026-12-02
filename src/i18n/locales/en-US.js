@@ -424,6 +424,8 @@ export default {
     categoryCloud: 'Cloud demo',
     categoryOvn: 'OVN demo',
     categoryHint: 'The category only controls grouping in the "Load demo" menu; saving with the same name and category asks to overwrite',
+    localOnlyTitle: 'Stored on this device only',
+    localOnlyNotice: 'Saved demos live only in this browser (localStorage) and are not synced to other devices or browsers. Clearing browser cache/site data will delete them — export important topologies as a backup.',
     overwriteConfirm: 'A demo named "{name}" already exists. Overwrite it?',
     savedTip: 'Demo "{name}" saved. Find it in the "Load demo" menu',
     emptyCanvas: 'The canvas is empty. Add nodes before saving a demo',

@@ -33,6 +33,12 @@ function confirm() {
       </div>
 
       <div class="modal-body">
+        <!-- 本地存储提示：示例仅存在当前浏览器，清理缓存/站点数据后不可恢复 -->
+        <div class="notice">
+          <span class="notice-title">{{ t('savedDemo.localOnlyTitle') }}</span>
+          <p class="notice-text">{{ t('savedDemo.localOnlyNotice') }}</p>
+        </div>
+
         <div class="field">
           <label>{{ t('savedDemo.name') }}</label>
           <input v-model="name" type="text" :placeholder="t('savedDemo.namePlaceholder')" @keyup.enter="confirm" />
@@ -100,6 +106,27 @@ function confirm() {
 .modal-body {
   padding: 16px;
   overflow-y: auto;
+}
+.notice {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--ink-2);
+}
+.notice-title {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--warn);
+  margin-bottom: 4px;
+}
+.notice-text {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
 }
 .modal-footer {
   display: flex;

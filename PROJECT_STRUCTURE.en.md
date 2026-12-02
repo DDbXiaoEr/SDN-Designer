@@ -293,7 +293,8 @@ Node object: `{ id, type, position: {x,y}, data: {...} }`
   on first visit (no locally saved design) `basic` loads automatically, and edge labels are resolved in the current language
   from the connection rules on load (`withRuleLabels` in `App.vue`, shared with inventory import). Demo names go through i18n's `toolbar.demo_<key>`.
 - User demos (`store/userDemos.js`): the toolbar "Save as demo" opens `SaveDemoDialog` (name + cloud/OVN category radio;
-  the default category is inferred from whether the canvas contains OVN nodes). Content reuses `serializeDesign` with edge
+  the default category is inferred from whether the canvas contains OVN nodes; a notice at the top of the dialog states that demos
+  live only in this browser and are lost after clearing cache). Content reuses `serializeDesign` with edge
   labels/types stripped, stored in localStorage (`ovn-designer-demos`, effective only in this browser) under a `user_`-prefixed id;
   saving with the same name and category asks to overwrite, and an empty canvas shows a hint. The "Load demo" menu shows built-in
   and user demos grouped into "Cloud demos / OVN demos"; user demo rows have a delete button (removed via `removeUserDemo` after confirm);
