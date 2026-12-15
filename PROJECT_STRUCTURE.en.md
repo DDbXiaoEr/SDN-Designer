@@ -124,6 +124,8 @@ Node object: `{ id, type, position: {x,y}, data: {...} }`
 
 - `NODE_TYPES`' `label` / `fields[].label` / `summary` keys / `CONNECTION_RULES[].label`
   are all i18n keys, translated in components with `t()` (literal options such as `Geneve`/`VXLAN` are returned as-is).
+- Edge labels are resolved in the current language on creation/load; when the language (`locale`) changes,
+  `refreshEdgeLabels` in `App.vue` re-resolves all existing edge labels from the current nodes, and demos/imports go through `withRuleLabels`.
 - Connection rules are in `CONNECTION_RULES`, validated by `canConnect(sourceType, targetType)`.
 - A "zone" = a connected component formed by compute Hosts connected via Host↔Host tunnels (Hosts marked "control node" are excluded),
   computed by `computeZones(nodes, edges)`; a `LogicalSwitch → Host` connection means the switch is deployed to that zone,

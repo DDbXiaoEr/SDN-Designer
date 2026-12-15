@@ -124,6 +124,8 @@ OVN-Designer/
 
 - `NODE_TYPES` 的 `label` / `fields[].label` / `summary` 键 / `CONNECTION_RULES[].label`
   均为 i18n key，组件内用 `t()` 翻译（字面量选项如 `Geneve`/`VXLAN` 原样返回）。
+- 连线标签在创建/加载时按当前语言解析；切换语言（`locale`）时 `App.vue` 的 `refreshEdgeLabels`
+  会按当前节点重新解析全部已有连线标签，加载示例或导入设计时统一走 `withRuleLabels`。
 - 连接规则见 `CONNECTION_RULES`，`canConnect(sourceType, targetType)` 校验。
 - 「区域（zone）」= 计算 Host 通过 Host↔Host 隧道连线形成的连通分量（勾选「控制节点」的 Host 不参与），
   由 `computeZones(nodes, edges)` 计算；`LogicalSwitch → Host` 连线表示交换机部署到该区域，

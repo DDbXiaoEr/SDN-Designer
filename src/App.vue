@@ -50,7 +50,7 @@ onMounted(() => {
 })
 const { vf, selectedId, nodes, edges, addNode, removeEdge, updateNodeData, clear, recomputeClusters } = designer
 const { screenToFlowCoordinate } = vf
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const exportModal = ref(null)
 const hostDialogOpen = ref(false)
@@ -168,6 +168,12 @@ function connectionHint(source, target) {
   return t('messages.connectionHint')
 }
 
+// 按当前语言解析两个节点之间连线的规则文案
+function ruleLabelFor(source, target) {
+  const rule = resolveConnection(source, target)
+  return rule ? t(rule.label) : ''
+}
+
 // 边标签按当前语言从连接规则解析（内置示例 / 用户保存示例 / 库存导入共用）
 function withRuleLabels(listNodes, listEdges) {
   return listEdges.map((e) => {
@@ -176,10 +182,23 @@ function withRuleLabels(listNodes, listEdges) {
     const oriented = orientControlPlaneConnection(source, target, e)
     const from = listNodes.find((n) => n.id === oriented.source)
     const to = listNodes.find((n) => n.id === oriented.target)
-    const rule = resolveConnection(from, to)
-    return { ...oriented, type: 'default', label: rule ? t(rule.label) : '' }
+    return { ...oriented, type: 'default', label: ruleLabelFor(from, to) }
   })
 }
+
+// 切换语言时重算画布上已有连线的标签（保留端点方向与其他边属性）；
+// 同时覆盖首次加载 localStorage 中按旧语言保存的标签
+function refreshEdgeLabels() {
+  if (!edges.value.length) return
+  const byId = new Map(nodes.value.map((n) => [n.id, n]))
+  vf.setEdges(
+    edges.value.map((e) => ({
+      ...e,
+      label: ruleLabelFor(byId.get(e.source), byId.get(e.target)),
+    }))
+  )
+}
+watch(locale, refreshEdgeLabels, { immediate: true })
 
 // 载入内置示例拓扑
 function applyDemo(key = 'basic') {
@@ -385,7 +404,7 @@ function importDesign(e) {
     try {
       const { nodes: loadedNodes, edges: loadedEdges } = deserializeDesign(reader.result)
       vf.setNodes(loadedNodes)
-      vf.setEdges(loadedEdges)
+      vf.setEdges(withRuleLabels(loadedNodes, loadedEdges))
       selectedId.value = null
     } catch {
       window.alert(t('toolbar.importError'))
